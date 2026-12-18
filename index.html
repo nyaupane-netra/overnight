@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@100..125,300..700&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=11">
+  <link rel="stylesheet" href="css/app.css?v=12">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -85,15 +85,13 @@
       </div>
 
       <div class="panel window-panel" id="plan-chosen" hidden>
-        <div class="panel-head">
-          <p class="label">Tonight’s plan</p>
-          <div class="head-actions">
-            <button type="button" class="link-btn" id="plan-change" aria-expanded="false" aria-controls="planner">Change</button>
-            <button type="button" class="link-btn" id="plan-clear">Clear</button>
-          </div>
-        </div>
+        <p class="label">Tonight’s plan</p>
         <p class="figure big"><span id="pc-bed">--:--</span> <span class="to">to</span> <span id="pc-wake">--:--</span></p>
         <p class="countdown" id="pc-count"></p>
+        <div class="actions">
+          <button type="button" class="btn-secondary" id="plan-change" aria-expanded="false" aria-controls="planner">See other times</button>
+          <button type="button" class="link-btn" id="plan-clear">Clear plan</button>
+        </div>
       </div>
 
       <div class="panel window-panel" id="window-tonight" hidden>
@@ -643,12 +641,12 @@
     <p class="muted">Overnight is not a medical device. If poor sleep lasts more than three months or affects your days, talk to a doctor.</p>
   </footer>
 
-  <script src="js/config.js?v=11"></script>
-  <script src="js/sleep.js?v=11"></script>
-  <script src="js/health.js?v=11"></script>
-  <script src="js/charts.js?v=11"></script>
-  <script src="js/sound.js?v=11"></script>
-  <script src="js/cloud.js?v=11"></script>
-  <script src="js/app.js?v=11"></script>
+  <script src="js/config.js?v=12"></script>
+  <script src="js/sleep.js?v=12"></script>
+  <script src="js/health.js?v=12"></script>
+  <script src="js/charts.js?v=12"></script>
+  <script src="js/sound.js?v=12"></script>
+  <script src="js/cloud.js?v=12"></script>
+  <script src="js/app.js?v=12"></script>
 </body>
 </html>

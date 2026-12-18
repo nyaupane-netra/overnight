@@ -279,7 +279,7 @@
     $('#plan-chosen').hidden = !c;
     $('#planner').hidden = !!c && !plannerOpen;
     $('#plan-change').setAttribute('aria-expanded', String(!!c && plannerOpen));
-    $('#plan-change').textContent = plannerOpen ? 'Done' : 'Change';
+    $('#plan-change').textContent = plannerOpen ? 'Hide other times' : 'See other times';
     clearInterval(countdown);
     if (!c) { plannerOpen = false; return; }
     $('#pc-bed').textContent = clkS(c.bed);
