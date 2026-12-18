@@ -237,10 +237,9 @@
     if (!e) return;
     const a = S.analyzeNight(e);
     box.dataset.date = e.date;
-    $('#morning-when').textContent = e.date === S.defaultNightOf() ? 'Last night, from your Apple Watch' : shortDate(e.date) + ', from your Apple Watch';
+    $('#morning-when').textContent = e.date === S.defaultNightOf() ? 'Last night' : shortDate(e.date);
     const w = a.awakenings;
-    $('#morning-line').textContent = 'You slept ' + S.formatDuration(a.tst) + (w ? ' with ' + w + (w === 1 ? ' wake-up' : ' wake-ups') : ' without waking') +
-      ', from ' + clk(a.onset) + ' to ' + clk(a.finalWake) + '.';
+    $('#morning-line').textContent = S.formatDuration(a.tst) + ' asleep' + (w ? ', ' + w + (w === 1 ? ' wake-up' : ' wake-ups') : ', no wake-ups');
   }
 
   /* ---------- tonight's plan and its countdown ---------- */
@@ -273,11 +272,16 @@
     return h ? h + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min';
   }
 
+  let plannerOpen = false;
+
   function renderChosen() {
     const c = activePlan();
     $('#plan-chosen').hidden = !c;
+    $('#planner').hidden = !!c && !plannerOpen;
+    $('#plan-change').setAttribute('aria-expanded', String(!!c && plannerOpen));
+    $('#plan-change').textContent = plannerOpen ? 'Done' : 'Change';
     clearInterval(countdown);
-    if (!c) return;
+    if (!c) { plannerOpen = false; return; }
     $('#pc-bed').textContent = clkS(c.bed);
     $('#pc-wake').textContent = clkS(c.wake);
     const tick = () => {
@@ -312,7 +316,7 @@
         '<span class="t">' + clkS(o.time) + '</span>' +
         '<span class="d">' + o.cycles + ' cycles, ' + S.formatDuration(o.sleep) + ' of sleep. ' + verb + '.</span>' +
         (o.sleep < 420 ? '<span class="warn">Under 7 hours: fine now and then, not every night.</span>' : '') +
-        '<span class="state">' + (on ? 'Tonight’s plan' : 'Make this tonight’s plan') + '</span>' +
+        (on ? '<span class="state">Tonight’s plan</span>' : '') +
         '</button></li>';
     }).join('');
   }
@@ -346,10 +350,16 @@
         return;
       }
       state.plan.chosen = { date: tonightDate(), bed: b.dataset.bed, wake: b.dataset.wake };
+      plannerOpen = false;
       save();
       renderTonight();
       $('#plan-chosen').scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
       toast('Tonight’s plan: into bed at ' + clkS(b.dataset.bed) + ', up at ' + clkS(b.dataset.wake) + '.');
+    });
+    $('#plan-change').addEventListener('click', () => {
+      plannerOpen = !plannerOpen;
+      renderChosen();
+      if (plannerOpen) $('#planner').scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
     });
     $('#plan-clear').addEventListener('click', () => {
       const before = state.plan.chosen;
@@ -893,24 +903,22 @@
     // the same number of nights just before this range, for the change on each figure
     const before = S.lastNights(nights(), range, S.addDays(end, -range));
     const was = before.length >= 2 ? S.summarize(before) : null;
-    const per = 'the ' + range + ' nights before';
     const change = (now, then, kind) => {
       if (!was) return '';
       const d = kind === 'pct' ? Math.round(now) - Math.round(then) : Math.round(now - then);
-      if (d === 0) return 'same as ' + per;
+      if (d === 0) return 'same as the ' + range + ' before';
       const size = kind === 'pct' ? Math.abs(d) + (Math.abs(d) === 1 ? ' point' : ' points') : S.formatDuration(Math.abs(d));
-      return (d > 0 ? 'up ' : 'down ') + size + ' on ' + per;
+      return (d > 0 ? 'up ' : 'down ') + size + ' on the ' + range + ' before';
     };
 
     const stat = (k, v, small, delta) => '<div><dt>' + k + '</dt><dd>' + v + (small ? '<small>' + small + '</small>' : '') + (delta ? '<small class="delta">' + delta + '</small>' : '') + '</dd></div>';
     $('#stats').innerHTML =
-      stat('Asleep, average', S.formatDuration(sum.tst), 'goal ' + S.formatDuration(target), was && change(sum.tst, was.tst)) +
-      stat('Efficiency', sum.se.toFixed(0) + '%', sum.se >= 85 ? 'healthy is 85% or more' : 'below the 85% mark', was && change(sum.se, was.se, 'pct')) +
-      stat('To fall asleep', S.formatDuration(sum.sol), sum.sol > 30 ? 'over 30 minutes is long' : 'average', was && change(sum.sol, was.sol)) +
-      stat('Awake in the night', S.formatDuration(sum.waso), sum.waso > 30 ? 'over 30 minutes is long' : 'average', was && change(sum.waso, was.waso)) +
-      stat(balance < 0 ? 'Short of your goal' : 'Over your goal', S.formatDuration(Math.abs(balance)), 'in total, over ' + inRange.length + ' logged nights', was ? '' : 'no earlier nights to compare');
+      stat('Asleep, average', S.formatDuration(sum.tst), '', was && change(sum.tst, was.tst)) +
+      stat('Efficiency', sum.se.toFixed(0) + '%', sum.se < 85 ? 'below the 85% mark' : '', was && change(sum.se, was.se, 'pct')) +
+      stat('To fall asleep', S.formatDuration(sum.sol), sum.sol > 30 ? 'over 30 minutes is long' : '', was && change(sum.sol, was.sol)) +
+      stat('Awake in the night', S.formatDuration(sum.waso), sum.waso > 30 ? 'over 30 minutes is long' : '', was && change(sum.waso, was.waso));
 
-    $('#tst-goal').textContent = 'goal ' + S.formatDuration(target);
+    $('#tst-goal').textContent = 'goal ' + S.formatDuration(target) + ', ' + S.formatDuration(Math.abs(balance)) + (balance < 0 ? ' short' : ' over') + ' in total';
     drawCharts(inRange, dates);
     renderStages(inRange);
     renderRegularity(inRange);
@@ -969,14 +977,14 @@
     let html = '';
     if (sri) {
       const word = sri.sri >= 80 ? 'very regular' : sri.sri >= 70 ? 'fairly regular' : sri.sri >= 60 ? 'somewhat irregular' : 'irregular';
-      html += metric('Sleep Regularity Index', sri.sri.toFixed(0), 'The chance you are in the same state, asleep or awake, at two moments 24 hours apart, from 0 (random) to 100 (identical days). Over your last ' + sri.nights + ' nights in a row this is ' + word + '. Regular sleepers in studies score around 80 or more.', sri.sri / 100);
+      html += metric('Sleep Regularity Index', sri.sri.toFixed(0), 'How alike your days are, asleep or awake at the same times. ' + word[0].toUpperCase() + word.slice(1) + ' over ' + sri.nights + ' nights; regular sleepers score 80 or more.', sri.sri / 100);
     } else {
       const run = S.latestConsecutiveRun(inRange).length;
-      html += metric('Sleep Regularity Index', '-', 'Needs 7 nights in a row; your latest run is ' + run + '. Keep logging every night.');
+      html += metric('Sleep Regularity Index', '-', 'Needs 7 nights in a row; you have ' + run + '.');
     }
     if (sum.onsetSd != null) {
-      html += metric('Falling asleep varies by', '±' + S.formatDuration(sum.onsetSd), 'One standard deviation of your sleep onset time.');
-      html += metric('Waking varies by', '±' + S.formatDuration(sum.wakeSd), 'A fixed wake time, weekends included, is the strongest anchor for your body clock.');
+      html += metric('Falling asleep varies by', '±' + S.formatDuration(sum.onsetSd), '');
+      html += metric('Waking varies by', '±' + S.formatDuration(sum.wakeSd), 'A fixed wake time steadies your body clock most.');
     }
     $('#regularity').innerHTML = html;
   }
@@ -985,15 +993,15 @@
     const c = S.chronotype(inRange, state.settings.workdays);
     if (!c.ready) {
       $('#chrono').innerHTML = metric('Chronotype and social jetlag', '-',
-        'Tick "the next day was free" in the diary for nights with no alarm. This needs 2 work nights and 2 free nights in the range; you have ' + c.workCount + ' and ' + c.freeCount + '.');
+        'Needs 2 work nights and 2 free nights; you have ' + c.workCount + ' and ' + c.freeCount + '. Mark free nights in the diary.');
       return;
     }
     const typeText = { early: 'Early type', intermediate: 'In between', late: 'Late type' }[c.type];
     $('#chrono').innerHTML =
-      metric('Chronotype', typeText, 'Mid-sleep on free days, corrected for catch-up sleep, is ' + clk(c.msfsc) + '. This is the Munich ChronoType measure: before 04:00 is early, after 05:00 is late.') +
-      metric('Social jetlag', S.formatDuration(c.socialJetlag), 'The shift between your mid-sleep on work nights (' + clk(c.msw) + ') and free nights (' + clk(c.msf) + '). ' +
-        (c.socialJetlag >= 60 ? 'An hour or more is common and has been linked with poorer sleep, mood and metabolic health; narrowing the gap usually means earlier, brighter mornings on free days.' : 'Under an hour: your week and weekend are well aligned.')) +
-      metric('Sleep on work and free nights', S.formatDuration(c.sdw) + ' and ' + S.formatDuration(c.sdf), c.sdf - c.sdw >= 60 ? 'You sleep much longer when free, a sign of sleep debt from the working week.' : '');
+      metric('Chronotype', typeText, 'Mid-sleep on free days: ' + clk(c.msfsc) + '. Before 04:00 is early, after 05:00 late.') +
+      metric('Social jetlag', S.formatDuration(c.socialJetlag), 'Mid-sleep moves from ' + clk(c.msw) + ' on work nights to ' + clk(c.msf) + ' on free nights. ' +
+        (c.socialJetlag >= 60 ? 'An hour or more is linked with poorer sleep and mood.' : 'Under an hour is well aligned.')) +
+      metric('Sleep on work and free nights', S.formatDuration(c.sdw) + ' and ' + S.formatDuration(c.sdf), c.sdf - c.sdw >= 60 ? 'Much longer when free: a sign of sleep debt.' : '');
   }
 
   function renderInsightsTable(inRange) {
@@ -1600,7 +1608,7 @@
   }
 
   function renderProfileStatus() {
-    $('#pf-sync').textContent = syncStatus();
+    $('#pf-sync').textContent = cloud.signedIn ? syncStatus() : 'Everything stays on this device';
     $('#pf-error').textContent = cloud.signedIn ? syncError : '';
   }
 
@@ -1609,16 +1617,11 @@
     const signedIn = cloud.signedIn;
     const email = userEmail();
     const s = state.settings;
-    $('#pf-who').textContent = s.name ? s.name + (email ? ', ' + email : '') : email || 'Not signed in. Everything stays on this device.';
+    $('#pf-who').textContent = s.name ? s.name + (email ? ', ' + email : '') : email || 'Not signed in';
     renderProfileStatus();
     $('#pf-signin').hidden = signedIn || !cloud.configured;
     $('#pf-sync-now').hidden = !signedIn;
     $('#pf-signout').hidden = !signedIn;
-    $('#pf-account-text').textContent = !cloud.configured
-      ? 'Accounts aren’t switched on for this copy of Overnight. Everything works on this device.'
-      : signedIn
-        ? 'Signed in as ' + email + '. Your diary, settings and coach plan sync across your devices.'
-        : 'Sign in to keep your diary in sync across devices and have your iPhone send Apple Watch sleep here.';
 
     const f = $('#about-form');
     const set = (el, v) => { if (document.activeElement !== el) { el.value = v; el.removeAttribute('aria-invalid'); } };
@@ -1819,7 +1822,7 @@
       if (!ok) { $('#about-saved').textContent = 'Check the highlighted field.'; return; }
       save();
       renderMe();
-      $('#pf-who').textContent = s.name ? s.name + (userEmail() ? ', ' + userEmail() : '') : userEmail() || 'Not signed in. Everything stays on this device.';
+      $('#pf-who').textContent = s.name ? s.name + (userEmail() ? ', ' + userEmail() : '') : userEmail() || 'Not signed in';
       $('#about-saved').textContent = 'Saved';
       savedT = setTimeout(() => { $('#about-saved').textContent = ''; }, 2500);
     });

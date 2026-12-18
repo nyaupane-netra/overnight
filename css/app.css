@@ -169,7 +169,7 @@ table.nights td.row-actions { text-align: right; }
 .settings .grid-4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* ---------- insights ---------- */
-.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2xs); margin: 0; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2xs); margin: 0; }
 .stats > div { background: var(--color-paper-2); padding: var(--space-md) var(--space-lg); display: grid; gap: var(--space-2xs); align-content: start; }
 .stats dt { font-size: var(--text-sm); color: var(--color-muted); font-weight: 500; }
 .stats dd { margin: 0; font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 300; font-size: var(--text-2xl); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -324,7 +324,10 @@ button.avatar:focus-visible { outline: 2px solid var(--color-focus); outline-off
 }
 
 /* ---------- tonight: check-in and plan ---------- */
-.morning-line { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 300; font-size: var(--text-xl); line-height: 1.3; max-width: 34ch; }
+.morning-line { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 300; font-size: var(--text-xl); line-height: 1.2; }
+.head-actions { display: flex; gap: var(--space-2xs); }
+.hint-line { font-size: var(--text-sm); }
+#planner[hidden] { display: none; }
 .seg-5 > button { padding: 0 var(--space-xs); text-align: center; }
 .countdown { font-size: var(--text-lg); color: var(--color-ink); font-variant-numeric: tabular-nums; }
 #plan-tip { font-size: var(--text-sm); }
@@ -423,7 +426,6 @@ h3.sub { font-size: var(--text-md); font-weight: 500; }
 .form-msg:empty { display: none; }
 .form-msg.good { color: var(--color-success); }
 .form-msg.bad { color: var(--color-error); }
-.danger-zone { background: var(--color-paper); outline: 1px solid color-mix(in oklab, var(--color-error) 45%, transparent); outline-offset: -1px; }
 .btn-danger:disabled { color: var(--color-muted); border-color: var(--color-rule); background: transparent; cursor: not-allowed; }
 .btn-danger:disabled:hover { background: transparent; }
 .code-row { display: flex; align-items: end; gap: var(--space-sm); flex-wrap: wrap; }
@@ -460,3 +462,21 @@ h3.sub { font-size: var(--text-md); font-weight: 500; }
 @media (prefers-reduced-motion: reduce) {
   .row-main { transition: background-color var(--dur-micro) var(--ease-out); }
 }
+
+/* ---------- folded sections ---------- */
+.fold { gap: 0; }
+.fold > summary { gap: var(--space-sm); }
+.fold > summary h2 { margin-right: auto; }
+.fold > summary .muted { font-size: var(--text-sm); }
+.fold-body { display: grid; gap: var(--space-md); padding-top: var(--space-md); }
+.more > summary { font-size: var(--text-sm); color: var(--color-ink-2); min-height: 36px; justify-content: flex-start; }
+.more > summary::after { font-size: var(--text-lg); margin-left: var(--space-xs); }
+.more .grid-about { padding-top: var(--space-sm); }
+.danger { display: grid; gap: var(--space-sm); padding-top: var(--space-md); border-top: 1px solid var(--color-rule); }
+#watch-panel #watch-last:empty { display: none; }
+
+/* ---------- profile header ---------- */
+.profile-id { display: grid; gap: var(--space-3xs); min-width: 0; }
+.profile-id p { overflow-wrap: anywhere; font-size: var(--text-sm); }
+.profile-actions { display: grid; gap: var(--space-xs); }
+.profile-actions .actions:empty { display: none; }
