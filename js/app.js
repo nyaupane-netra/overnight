@@ -354,7 +354,6 @@
       save();
       renderTonight();
       $('#plan-chosen').scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
-      toast('Tonight’s plan: into bed at ' + clkS(b.dataset.bed) + ', up at ' + clkS(b.dataset.wake) + '.');
     });
     $('#plan-change').addEventListener('click', () => {
       plannerOpen = !plannerOpen;
@@ -1634,8 +1633,8 @@
     set(f.wake, s.wake || '07:00');
     set(f.workdays, s.workdays);
     set(f.cycle, s.cycle);
-    $$('input[name="age"]', f).forEach((r) => { r.checked = r.value === (s.older ? 'older' : 'adult'); });
-    $$('input[name="clock"]', f).forEach((r) => { r.checked = r.value === (s.clock || '24'); });
+    $$('button[name="age"]', f).forEach((b) => b.setAttribute('aria-checked', String(b.value === (s.older ? 'older' : 'adult'))));
+    $$('button[name="clock"]', f).forEach((b) => b.setAttribute('aria-checked', String(b.value === (s.clock || '24'))));
     if (!f.querySelector('[aria-invalid="true"]')) $('#about-saved').textContent = '';
 
     $('#pw-last').textContent = state.watch.last ? whenText(state.watch.last) : 'Not yet';
@@ -1793,13 +1792,13 @@
       } catch (e) { $('#reset-error').textContent = e.message; }
     });
 
-    $('#pf-sync-now').addEventListener('click', async () => { await sync(); if (!syncError) toast('Synced.'); });
+    $('#pf-sync-now').addEventListener('click', () => sync());
     $('#pf-signout').addEventListener('click', signOut);
 
     let savedT = null;
     const about = $('#about-form');
     about.addEventListener('submit', (e) => e.preventDefault());
-    about.addEventListener('change', (e) => {
+    const aboutChange = (e) => {
       const el = e.target;
       const s = state.settings;
       let ok = true;
@@ -1829,6 +1828,12 @@
       $('#pf-who').textContent = s.name ? s.name + (userEmail() ? ', ' + userEmail() : '') : userEmail() || 'Not signed in';
       $('#about-saved').textContent = 'Saved';
       savedT = setTimeout(() => { $('#about-saved').textContent = ''; }, 2500);
+      if (el.getAttribute('role') === 'radio') $$('button[name="' + el.name + '"]', about).forEach((b) => b.setAttribute('aria-checked', String(b === el)));
+    };
+    about.addEventListener('change', aboutChange);
+    about.addEventListener('click', (e) => {
+      const b = e.target.closest('button[role="radio"]');
+      if (b) aboutChange({ target: b });
     });
 
     $('#feed-copy').addEventListener('click', async () => {

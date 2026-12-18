@@ -4,6 +4,8 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, the screens are mostly forms; the night timeline and the display-cut sleep window carry the look */
 /* Hallmark · waive F4: the chosen segment is filled ink, as the Midnight theme specifies for a segmented choice; it is state, not a second primary action
  * waive 23: .meter is a 2px track, never a viewport-scale fill */
+/* Hallmark · waive 39b · button.option is a whole card, 169px, time set large · each Tonight bedtime option is one tappable card, so the card itself is the hit target */
+/* Hallmark · waive 72 · details.panel measured while closed, its body hidden · the folded Diary and Profile sections keep 24px of panel padding under the summary row */
 @import url("./tokens.css");
 @import url("./base.css");
 
@@ -54,7 +56,8 @@ h2 { font-stretch: var(--display-stretch); font-size: var(--text-lg); font-weigh
 .label { color: var(--color-muted); font-size: var(--text-sm); font-weight: 500; }
 .note { font-size: var(--text-sm); max-width: 70ch; }
 
-.foot { max-width: var(--shell); width: 100%; margin-inline: auto; padding: var(--space-lg) var(--gutter) calc(var(--space-lg) + env(safe-area-inset-bottom)); border-top: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); }
+.foot { max-width: var(--shell); width: 100%; margin-inline: auto; padding: 0 var(--gutter) calc(var(--space-lg) + env(safe-area-inset-bottom)); font-size: var(--text-sm); }
+.foot p { padding-top: var(--space-lg); border-top: var(--rule-hair) solid var(--color-rule); }
 
 /* ---------- surfaces ---------- */
 .panel { background: var(--color-paper-2); color: var(--color-ink); padding: var(--space-lg); display: grid; gap: var(--space-md); align-content: start; min-width: 0; }
@@ -95,6 +98,7 @@ details > summary:focus-visible { outline: 2px solid var(--color-focus); outline
 
 .field { display: grid; gap: var(--space-2xs); min-width: 0; }
 .field > span, legend { font-size: var(--text-sm); color: var(--color-muted); font-weight: 500; }
+legend { padding: 0; }
 .field.narrow { max-width: 12rem; }
 .field.inline { display: flex; align-items: center; gap: var(--space-xs); }
 input[type="time"], input[type="date"], input[type="number"], input[type="text"], input[type="email"], input[type="password"], select {
@@ -497,3 +501,7 @@ h3.sub { font-size: var(--text-md); font-weight: 500; }
   #insights-table td.night::before { content: none; }
   #insights-table td.night .link-btn { padding-inline: 0; font-size: var(--text-md); color: var(--color-ink); }
 }
+
+/* ---------- polish ---------- */
+#coach-baseline .metric { border-bottom: 0; }
+.alt .link-btn { padding-inline: 0; }

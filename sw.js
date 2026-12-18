@@ -1,9 +1,9 @@
 /* Overnight service worker: cache the app shell so it works offline. */
-const CACHE = 'overnight-v7';
+const CACHE = 'overnight-v8';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
-  'css/app.css?v=7', 'css/tokens.css', 'css/base.css',
-  'js/config.js?v=7', 'js/sleep.js?v=7', 'js/health.js?v=7', 'js/charts.js?v=7', 'js/sound.js?v=7', 'js/cloud.js?v=7', 'js/app.js?v=7',
+  'css/app.css?v=8', 'css/tokens.css', 'css/base.css',
+  'js/config.js?v=8', 'js/sleep.js?v=8', 'js/health.js?v=8', 'js/charts.js?v=8', 'js/sound.js?v=8', 'js/cloud.js?v=8', 'js/app.js?v=8',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

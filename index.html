@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@100..125,300..700&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=7">
+  <link rel="stylesheet" href="css/app.css?v=8">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -294,7 +294,7 @@
     <section id="coach" class="view" aria-labelledby="coach-h">
       <div class="view-head">
         <h1 id="coach-h">Sleep window coach</h1>
-        <p class="lead muted">Sleep restriction from CBT-I, the first-line treatment for chronic insomnia. You spend less time in bed for a while so the time you do spend is solid sleep, then widen it week by week.</p>
+        <p class="lead muted">Sleep restriction from CBT-I: less time in bed for a while, so the time you spend there is solid sleep.</p>
       </div>
 
       <div class="panel caution">
@@ -305,7 +305,7 @@
           <li>you drive, operate machinery or do safety-critical work</li>
           <li>you are pregnant, or your sleep trouble comes from pain or another illness</li>
         </ul>
-        <p class="muted">Expect to feel sleepier for the first week or two. Do not drive when drowsy. This app is a self-help tool, not medical care.</p>
+        <p class="muted">Expect to feel sleepier for a week or two. Don’t drive when drowsy.</p>
       </div>
 
       <div id="coach-setup" class="panel">
@@ -509,16 +509,16 @@
           <label class="field"><span>Name</span><input type="text" name="name" maxlength="60" autocomplete="name"></label>
           <fieldset>
             <legend>Age group</legend>
-            <div class="seg">
-              <label><input type="radio" name="age" value="adult"><span>Under 65</span></label>
-              <label><input type="radio" name="age" value="older"><span>65 or older</span></label>
+            <div class="seg" role="radiogroup" aria-label="Age group">
+              <button type="button" role="radio" name="age" value="adult" aria-checked="true">Under 65</button>
+              <button type="button" role="radio" name="age" value="older" aria-checked="false">65 or older</button>
             </div>
           </fieldset>
           <fieldset>
             <legend>Clock</legend>
-            <div class="seg">
-              <label><input type="radio" name="clock" value="24"><span>24-hour</span></label>
-              <label><input type="radio" name="clock" value="12"><span>12-hour</span></label>
+            <div class="seg" role="radiogroup" aria-label="Clock">
+              <button type="button" role="radio" name="clock" value="24" aria-checked="true">24-hour</button>
+              <button type="button" role="radio" name="clock" value="12" aria-checked="false">12-hour</button>
             </div>
           </fieldset>
           <label class="field"><span>Sleep goal (hours)</span><input type="number" name="target" min="4" max="12" step="0.25"></label>
@@ -637,15 +637,15 @@
   </dialog>
 
   <footer class="foot">
-    <p class="muted">Overnight keeps everything on this device. It is not a medical device. If poor sleep lasts more than three months or affects your days, talk to a doctor.</p>
+    <p class="muted">Overnight is not a medical device. If poor sleep lasts more than three months or affects your days, talk to a doctor.</p>
   </footer>
 
-  <script src="js/config.js?v=7"></script>
-  <script src="js/sleep.js?v=7"></script>
-  <script src="js/health.js?v=7"></script>
-  <script src="js/charts.js?v=7"></script>
-  <script src="js/sound.js?v=7"></script>
-  <script src="js/cloud.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="js/config.js?v=8"></script>
+  <script src="js/sleep.js?v=8"></script>
+  <script src="js/health.js?v=8"></script>
+  <script src="js/charts.js?v=8"></script>
+  <script src="js/sound.js?v=8"></script>
+  <script src="js/cloud.js?v=8"></script>
+  <script src="js/app.js?v=8"></script>
 </body>
 </html>
