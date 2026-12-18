@@ -57,6 +57,13 @@ test('export.xml records to one diary night', () => {
   assert.equal(e.awakenings, 1);
   assert.equal(e.source, 'watch');
   assert.deepEqual(e.stages, { deep: 60, rem: 55, core: 330, asleep: 0, awake: 10 });
+  // stage periods for the hypnogram: from sleep onset (23:05 = 1385) to final waking (06:40 next day = 1840), no gaps
+  const h = e.hyp;
+  assert.equal(h[0][0], 1385);
+  assert.equal(h[h.length - 1][0] + h[h.length - 1][1], 1840);
+  for (let i = 1; i < h.length; i++) assert.equal(h[i][0], h[i - 1][0] + h[i - 1][1]);
+  const mins = (c) => h.filter((x) => x[2] === c).reduce((t, x) => t + x[1], 0);
+  assert.deepEqual([mins('d'), mins('r'), mins('c'), mins('w')], [60, 55, 330, 10]);
   const a = S.analyzeNight(e);
   assert.deepEqual(a.errors, []);
   assert.equal(a.tst, 445); // 23:05 to 06:40 is 455 minutes, less 10 awake

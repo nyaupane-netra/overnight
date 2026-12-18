@@ -1,6 +1,6 @@
 # Overnight
 
-A private, offline sleep coach that runs in the browser. It has no account, no server and no tracking: everything stays in the browser's local storage on your device.
+A private sleep coach that runs in the browser. It works offline with no account and no tracking: everything stays in the browser's local storage on your device. An optional account syncs your diary across devices and lets your iPhone send Apple Watch sleep in on its own.
 
 ## Open it
 
@@ -17,16 +17,17 @@ Either:
 
   Then open http://localhost:4317. To use it on your phone, host the folder on any static host with HTTPS (GitHub Pages, Netlify, Cloudflare Pages) and add it to your home screen.
 
-On first run, Diary has a **Load a sample fortnight** button so you can explore Insights and Coach before you have real data. Undo it from the toast, or use Settings, then Delete all data.
+On first run, Diary has a **Load a sample fortnight** button so you can explore Insights and Coach before you have real data. Undo it from the toast, or open **Profile** (the round button at the top right), then **Delete all data**.
 
 ## What it does
 
 | Tab | What's in it |
 | --- | --- |
-| **Tonight** | Bedtimes for a fixed wake time, or wake times for a bedtime. Each option is a whole number of sleep cycles plus the time you take to fall asleep, which it takes from your diary. While the coach is active, it shows your sleep window instead. |
-| **Diary** | A morning sleep diary using the standard prospective fields: into bed, lights out, minutes to fall asleep, awakenings, minutes awake, final waking, out of bed, naps, quality, and whether the next day was free. As you type it shows time in bed, total sleep and sleep efficiency. Each night can be edited or deleted (with undo). There is CSV export, a JSON backup, and import. |
-| **Insights** | Averages over 7, 14 or 30 nights; a timeline of every night (the signature chart); hours asleep against your goal; efficiency against the 85% mark; the **Sleep Regularity Index**; how much your bedtime and wake time vary; and **chronotype and social jetlag** using the Munich ChronoType method. Every chart has hover details, and there is a table view. |
-| **Coach** | **CBT-I sleep restriction.** It needs a 7-night baseline. Your starting window is your average sleep time (minimum 5 hours, rounded to 15 minutes), anchored on a fixed rise time. A weekly check-in, after at least 5 logged nights, widens the window by 15 minutes at 90% efficiency or more, holds it at 85–90%, and narrows it by 15 minutes below 85%. With the 65+ option the thresholds are 85% and 80%. It shows safety screening and the stimulus-control rules, and keeps a history of changes. |
+| **Tonight** | Bedtimes for a fixed wake time, or wake times for a bedtime. Each option is a whole number of sleep cycles plus the time you take to fall asleep, which it takes from your diary. Tap one to make it tonight's plan, with a live countdown to bed. When a night arrives from your Apple Watch without a rating, it asks how the night felt, answered with one tap. While the coach is active, it also shows your sleep window. |
+| **Diary** | A morning sleep diary using the standard prospective fields: into bed, lights out, minutes to fall asleep, awakenings, minutes awake, final waking, out of bed, naps, quality, and whether the next day was free. As you type it shows time in bed, total sleep and sleep efficiency. Tap a night to see it in full, including its sleep stages through the night when it came from the Watch. On a phone, swipe a night left to edit or delete it (with undo). |
+| **Insights** | Averages over 7, 14 or 30 nights; a timeline of every night (the signature chart); hours asleep against your goal; efficiency against the 85% mark; the **Sleep Regularity Index**; how much your bedtime and wake time vary; and **chronotype and social jetlag** using the Munich ChronoType method. Each figure shows the change from the same number of nights before. Every chart has hover details, tapping a night opens it in full, and there is a table view. A stages chart shows a Watch night period by period. |
+| **Coach** | **CBT-I sleep restriction.** It needs a 7-night baseline. Your starting window is your average sleep time (minimum 5 hours, rounded to 15 minutes), anchored on a fixed rise time. A weekly check-in, after at least 5 logged nights, widens the window by 15 minutes at 90% efficiency or more, holds it at 85–90%, and narrows it by 15 minutes below 85%. With the 65+ option the thresholds are 85% and 80%. A ring shows how far through the week you are. It shows safety screening and the stimulus-control rules, and keeps a history of changes. |
+| **Profile** | Your name, age group, sleep goal, usual wake time and 12- or 24-hour clock, which sync across devices. Also the Apple Watch feed, sign-in security, exports and backups, and deleting your data or account. |
 | **Wind down** | A breathing pacer (slow 5.5 breaths per minute, box, 4-7-8) and white, pink or brown noise generated live with Web Audio, with a fade-out timer. Also an evening routine checklist that resets each night. |
 
 ## Apple Watch
@@ -42,7 +43,7 @@ A web page can't read HealthKit directly. Overnight gets your Watch's sleep thro
 
    Then tap **Paste from Shortcut**, or paste into the box. You can run it from a Personal Automation such as *When I wake up*. The parser accepts tabs, commas or `|` between fields, and stage names like Core, Deep, REM, Awake, In Bed or Asleep. I haven't run this Shortcut on a device, so if your lines look different, tell me and I'll adjust the parser.
 
-**How samples become a night:** samples less than 90 minutes apart form one session. When a session has Apple Watch stages, they are used over iPhone estimates. Sleep onset is the first sleep sample and the final waking is the last one. Time awake in the night is the gaps between them. *Into bed* and *out of bed* come from the In Bed samples when there are any. Otherwise into bed is the same as sleep onset, so time to fall asleep is 0. Daytime sessions under 3 hours count as naps. Nights you typed in yourself are kept unless you tick *Also replace nights I typed in myself*. Your own quality rating, notes and free-day choice are always kept. Insights then shows average deep, core and REM sleep.
+**How samples become a night:** samples less than 90 minutes apart form one session. When a session has Apple Watch stages, they are used over iPhone estimates. Sleep onset is the first sleep sample and the final waking is the last one. Time awake in the night is the gaps between them. *Into bed* and *out of bed* come from the In Bed samples when there are any. Otherwise into bed is the same as sleep onset, so time to fall asleep is 0. Daytime sessions under 3 hours count as naps. Nights you typed in yourself are kept unless you tick *Also replace nights I typed in myself*. Your own quality rating, notes and free-day choice are always kept. Each night also keeps its stage periods, in order, for the stages chart. Nights imported before that was added have stage totals only; import them again to get the chart. Insights shows average deep, core and REM sleep.
 
 Wearables tend to underestimate how long you take to fall asleep. CBT-I relies on your own diary, so adjust the minutes from memory if they look wrong.
 
@@ -60,8 +61,11 @@ Accounts run on a free [Supabase](https://supabase.com) project, which you creat
    - the tables, which row-level security limits so each person can reach only their own data
    - the sync-code function
    - the endpoint the Shortcut calls
+   - the function that deletes an account with everything stored for it
 3. In **Authentication → URL Configuration**, set **Site URL** to `https://nyaupane-netra.github.io/overnight/`. Add the same address under **Redirect URLs**, so the confirmation and password-reset emails link back to the app.
 4. In **Project Settings → API**, copy the **Project URL** and the **anon** (or **publishable**) key into [js/config.js](js/config.js). That key is meant to be public. **Never** use the `service_role` or secret key.
+
+**Signing in:** with a password or a one-time link sent by email. Once signed in, the round button at the top right opens a menu with your sync status, and **Profile** lets you change your email or password, sign out on every device, or delete the account (type DELETE to confirm). Supabase's built-in email sender only sends a few emails an hour per project, which is fine for one person. For more users, connect your own email provider under **Authentication → Emails**.
 
 **How sync works:**
 - Every change is stamped. Each night keeps the copy that changed most recently, and a deleted night stays deleted on every device.
@@ -70,7 +74,7 @@ Accounts run on a free [Supabase](https://supabase.com) project, which you creat
 - Sync runs at sign-in, when the app is opened or comes back into view, and a moment after each change.
 
 **The automatic Watch feed:**
-- Account shows your private **sync code**, the endpoint address and the `apikey` header.
+- **Profile → Apple Watch** shows your private **sync code**, the endpoint address and the `apikey` header.
 - The Shortcut sends the night's sleep lines to `ingest_sleep` with the code. Overnight imports them on its next sync and empties the inbox.
 - iOS only lets Shortcuts read Health data while the phone is in use, so a "When I wake up" automation runs the first time you pick up the phone.
 - Making a new code stops the old one working.

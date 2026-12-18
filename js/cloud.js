@@ -2,10 +2,11 @@
  * Overnight: accounts and sync through Supabase, using its REST APIs directly
  * (no SDK, so the app stays dependency free and works offline).
  *
- *   Auth:  {url}/auth/v1/...   sign up, sign in, refresh, sign out, password reset
+ *   Auth:  {url}/auth/v1/...   sign up, sign in, email links, refresh, sign out,
+ *                              password reset, email and password changes
  *   Data:  {url}/rest/v1/...   user_data (one JSON document per person),
  *                              watch_inbox (sleep sent by the iPhone Shortcut),
- *                              rpc/rotate_sync_token
+ *                              rpc/rotate_sync_token, rpc/delete_my_account
  *
  * mergeStates is pure and shared with the Node tests.
  */
@@ -168,6 +169,33 @@
         }
       },
 
+      /** Send the sign-up confirmation email again. */
+      async resendSignup(email) {
+        await call('/auth/v1/resend?redirect_to=' + encodeURIComponent(redirect()), { method: 'POST', body: JSON.stringify({ type: 'signup', email }) });
+      },
+
+      /** Email a one-tap sign-in link to an existing account. */
+      async sendSignInLink(email) {
+        await call('/auth/v1/otp?redirect_to=' + encodeURIComponent(redirect()), { method: 'POST', body: JSON.stringify({ email, create_user: false }) });
+      },
+
+      /** Start an email change; it takes effect once the confirmation link is opened. */
+      async changeEmail(email) {
+        await authed('/auth/v1/user?redirect_to=' + encodeURIComponent(redirect()), { method: 'PUT', body: JSON.stringify({ email }) });
+      },
+
+      /** End every session for this account, on every device, then this one. */
+      async signOutEverywhere() {
+        await authed('/auth/v1/logout?scope=global', { method: 'POST' });
+        setSession(null);
+      },
+
+      /** Delete the account and everything stored with it (the database cascades), then sign out here. */
+      async deleteAccount() {
+        await authed('/rest/v1/rpc/delete_my_account', { method: 'POST', body: '{}' });
+        setSession(null);
+      },
+
       async resetPassword(email) {
         await call('/auth/v1/recover?redirect_to=' + encodeURIComponent(redirect()), { method: 'POST', body: JSON.stringify({ email }) });
       },
@@ -251,7 +279,12 @@
     if (m.indexOf('email not confirmed') !== -1) return 'Confirm your email first: open the link we sent you.';
     if (m.indexOf('already registered') !== -1 || m.indexOf('already exists') !== -1) return 'There is already an account with that email. Sign in instead.';
     if (m.indexOf('password') !== -1 && (m.indexOf('least') !== -1 || m.indexOf('weak') !== -1 || m.indexOf('short') !== -1)) return 'Choose a longer password: at least 8 characters.';
+    if (m.indexOf('email rate limit') !== -1) return 'Too many emails sent for now. Try again in an hour.';
+    if (m.indexOf('for security purposes') !== -1) return 'Wait a minute before asking for another email.';
     if (m.indexOf('rate limit') !== -1 || status === 429) return 'Too many tries. Wait a minute and try again.';
+    if (m.indexOf('signups not allowed for otp') !== -1 || m.indexOf('user not found') !== -1) return 'There’s no account with that email yet. Create one first.';
+    if (m.indexOf('different from the old password') !== -1) return 'Choose a password that’s different from your current one.';
+    if (m.indexOf('reauthentication') !== -1) return 'For safety, sign out and sign in again, then change your password.';
     if (m.indexOf('valid email') !== -1 || m.indexOf('invalid email') !== -1 || m.indexOf('unable to validate email') !== -1) return 'Enter a valid email address.';
     if (status >= 500) return 'The server had a problem. Try again in a moment.';
     return msg ? String(msg) : 'Something went wrong (' + status + ').';

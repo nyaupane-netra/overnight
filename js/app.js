@@ -11,12 +11,12 @@
 
   const DEFAULTS = () => ({
     entries: [],
-    settings: { target: 450, workdays: 5, cycle: 90 },
+    settings: { target: 450, workdays: 5, cycle: 90, name: '', older: false, wake: '07:00', clock: '24' },
     coach: null,
-    plan: { mode: 'wake', wake: '07:00', bed: '23:00', latency: null },
+    plan: { mode: 'wake', wake: '07:00', bed: '23:00', latency: null, chosen: null },
     routine: { date: '', done: [] },
     range: 14,
-    watch: { last: null },
+    watch: { last: null, skip: '' },
     deleted: {},
     stamps: {},
   });
@@ -103,6 +103,26 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ================= clock: 12 or 24 hour, as the person chose ================= */
+
+  const twelve = () => state.settings.clock === '12';
+  function to12(m) {
+    const t = ((Math.round(m) % 1440) + 1440) % 1440;
+    const h = Math.floor(t / 60);
+    return (h % 12 || 12) + ':' + String(t % 60).padStart(2, '0') + (h < 12 ? ' am' : ' pm');
+  }
+  /** Minutes (any day offset) to a clock time for display. */
+  function clk(m) { return m == null || !isFinite(m) ? '--:--' : twelve() ? to12(m) : S.formatClock(m); }
+  /** An HH:MM string to a clock time for display. */
+  function clkS(str) { const m = S.parseClock(str); return m == null ? String(str || '') : clk(m); }
+  function hourLabel(m) {
+    if (!twelve()) return S.formatClock(m);
+    const h = ((Math.round(m / 60) % 24) + 24) % 24;
+    return (h % 12 || 12) + (h < 12 ? ' am' : ' pm');
+  }
+
   /* ================= toast ================= */
 
   let toastTimer = null;
@@ -120,22 +140,38 @@
 
   /* ================= routing ================= */
 
-  const VIEWS = ['tonight', 'diary', 'insights', 'coach', 'wind-down', 'account'];
+  const VIEWS = ['tonight', 'diary', 'insights', 'coach', 'wind-down', 'account', 'profile'];
   let current = null;
+  let afterRoute = null;
 
   function route() {
-    const id = (location.hash || '#tonight').slice(1);
+    let id = (location.hash || '#tonight').slice(1);
+    if (id === 'account' && cloud.signedIn && !resetMode) {
+      history.replaceState(null, '', location.pathname + location.search + '#profile');
+      id = 'profile';
+    }
     const view = VIEWS.indexOf(id) !== -1 ? id : 'tonight';
-    if (view === current) return;
-    current = view;
-    VIEWS.forEach((v) => $('#' + v).classList.toggle('active', v === view));
-    $$('.tabs a, .account-link').forEach((a) => {
-      if (a.dataset.tab === view) a.setAttribute('aria-current', 'page');
-      else a.removeAttribute('aria-current');
-    });
-    C.hideTip();
-    render(view);
-    window.scrollTo(0, 0);
+    if (view !== current) {
+      current = view;
+      VIEWS.forEach((v) => {
+        const el = $('#' + v);
+        const on = v === view;
+        el.classList.toggle('active', on);
+        el.classList.remove('enter');
+        if (on) { void el.offsetWidth; el.classList.add('enter'); }
+      });
+      $$('.tabs a').forEach((a) => {
+        if (a.dataset.tab === view) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+      });
+      C.hideTip();
+      closeMenu(false);
+      render(view);
+      window.scrollTo(0, 0);
+    }
+    const then = afterRoute;
+    afterRoute = null;
+    if (then) then();
   }
 
   function render(view) {
@@ -145,6 +181,7 @@
     else if (view === 'coach') renderCoach();
     else if (view === 'wind-down') renderWindDown();
     else if (view === 'account') renderAccount();
+    else if (view === 'profile') renderProfile();
   }
 
   function renderCurrent() { render(current); }
@@ -163,9 +200,9 @@
     const win = $('#window-tonight');
     if (coach) {
       win.hidden = false;
-      $('#wt-bed').textContent = S.windowBedtime(coach.wake, coach.tib);
-      $('#wt-wake').textContent = coach.wake;
-      $('#wt-note').textContent = 'From your sleep window coach: not into bed before ' + S.windowBedtime(coach.wake, coach.tib) + ', and only if sleepy. Up at ' + coach.wake + ' whatever the night was like.';
+      $('#wt-bed').textContent = clkS(S.windowBedtime(coach.wake, coach.tib));
+      $('#wt-wake').textContent = clkS(coach.wake);
+      $('#wt-note').textContent = 'From your sleep window coach: not into bed before ' + clkS(S.windowBedtime(coach.wake, coach.tib)) + ', and only if sleepy. Up at ' + clkS(coach.wake) + ' whatever the night was like.';
     } else win.hidden = true;
 
     $$('[data-plan]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.plan === plan.mode)));
@@ -175,7 +212,84 @@
     if (document.activeElement !== timeInput) timeInput.value = plan.mode === 'wake' ? plan.wake : plan.bed;
     const latInput = $('#plan-latency');
     if (document.activeElement !== latInput) latInput.value = plan.latency == null ? defaultLatency() : plan.latency;
+    renderMorning();
+    renderChosen();
     renderOptions();
+  }
+
+  /* ---------- morning check-in: how did the Watch night feel? ---------- */
+
+  const FELT = ['', 'Very poorly', 'Poorly', 'Fair', 'Well', 'Very well'];
+
+  function morningNight() {
+    const last = S.defaultNightOf();
+    for (const d of [last, S.addDays(last, -1)]) {
+      const e = entryFor(d);
+      if (e && e.source && !e.quality && state.watch.skip !== d && S.analyzeNight(e).errors.length === 0) return e;
+    }
+    return null;
+  }
+
+  function renderMorning() {
+    const e = morningNight();
+    const box = $('#morning');
+    box.hidden = !e;
+    if (!e) return;
+    const a = S.analyzeNight(e);
+    box.dataset.date = e.date;
+    $('#morning-when').textContent = e.date === S.defaultNightOf() ? 'Last night, from your Apple Watch' : shortDate(e.date) + ', from your Apple Watch';
+    const w = a.awakenings;
+    $('#morning-line').textContent = 'You slept ' + S.formatDuration(a.tst) + (w ? ' with ' + w + (w === 1 ? ' wake-up' : ' wake-ups') : ' without waking') +
+      ', from ' + clk(a.onset) + ' to ' + clk(a.finalWake) + '.';
+  }
+
+  /* ---------- tonight's plan and its countdown ---------- */
+
+  let countdown = null;
+
+  function localMidnight(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, m - 1, d).getTime();
+  }
+
+  function planTimes(c) {
+    let bed = S.parseClock(c.bed);
+    if (bed < 12 * 60) bed += 1440;
+    let wake = S.parseClock(c.wake);
+    while (wake <= bed) wake += 1440;
+    const base = localMidnight(c.date);
+    return { bedAt: base + bed * 60000, wakeAt: base + wake * 60000 };
+  }
+
+  function activePlan() {
+    const c = state.plan.chosen;
+    if (!c || !c.date || S.parseClock(c.bed) == null || S.parseClock(c.wake) == null) return null;
+    return Date.now() < planTimes(c).wakeAt ? c : null;
+  }
+
+  function untilText(ms) {
+    const m = Math.max(0, Math.round(ms / 60000));
+    const h = Math.floor(m / 60);
+    return h ? h + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min';
+  }
+
+  function renderChosen() {
+    const c = activePlan();
+    $('#plan-chosen').hidden = !c;
+    clearInterval(countdown);
+    if (!c) return;
+    $('#pc-bed').textContent = clkS(c.bed);
+    $('#pc-wake').textContent = clkS(c.wake);
+    const tick = () => {
+      const t = planTimes(c);
+      const now = Date.now();
+      if (now >= t.wakeAt) { clearInterval(countdown); renderTonight(); return; }
+      $('#pc-count').textContent = now < t.bedAt
+        ? 'Bed in ' + untilText(t.bedAt - now)
+        : 'Bedtime. Up at ' + clkS(c.wake) + ', in ' + untilText(t.wakeAt - now) + '. Sleep well.';
+    };
+    tick();
+    countdown = setInterval(() => { if (current === 'tonight' && !document.hidden) tick(); }, 20000);
   }
 
   function renderOptions() {
@@ -187,14 +301,19 @@
       ? S.bedtimesFor(plan.wake, { latency, cycleLen, cycles: [6, 5, 4] })
       : S.wakeTimesFor(plan.bed, { latency, cycleLen, cycles: [6, 5, 4] });
     const pickIdx = list.reduce((best, o, i) => (Math.abs(o.sleep - target) < Math.abs(list[best].sleep - target) ? i : best), 0);
+    const chosen = activePlan();
     $('#plan-options').innerHTML = list.map((o, i) => {
-      const verb = plan.mode === 'wake' ? 'Asleep by ' + S.formatClock(S.parseClock(o.time) + latency) : 'If asleep by ' + S.formatClock(S.parseClock(plan.bed) + latency);
-      return '<li class="' + (i === pickIdx ? 'pick' : '') + '">' +
+      const bed = plan.mode === 'wake' ? o.time : plan.bed;
+      const wake = plan.mode === 'wake' ? plan.wake : o.time;
+      const on = !!chosen && chosen.bed === bed && chosen.wake === wake;
+      const verb = plan.mode === 'wake' ? 'Asleep by ' + clk(S.parseClock(o.time) + latency) : 'If asleep by ' + clk(S.parseClock(plan.bed) + latency);
+      return '<li><button type="button" class="option' + (i === pickIdx ? ' pick' : '') + '" data-bed="' + bed + '" data-wake="' + wake + '" aria-pressed="' + on + '">' +
         '<span class="label">' + (plan.mode === 'wake' ? 'Into bed at' : 'Wake at') + (i === pickIdx ? ', closest to your goal' : '') + '</span>' +
-        '<span class="t">' + o.time + '</span>' +
+        '<span class="t">' + clkS(o.time) + '</span>' +
         '<span class="d">' + o.cycles + ' cycles, ' + S.formatDuration(o.sleep) + ' of sleep. ' + verb + '.</span>' +
         (o.sleep < 420 ? '<span class="warn">Under 7 hours: fine now and then, not every night.</span>' : '') +
-        '</li>';
+        '<span class="state">' + (on ? 'Tonight’s plan' : 'Make this tonight’s plan') + '</span>' +
+        '</button></li>';
     }).join('');
   }
 
@@ -215,6 +334,43 @@
       state.plan.latency = e.target.value === '' || !isFinite(v) ? null : v;
       save();
       renderOptions();
+    });
+    $('#plan-options').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-bed]');
+      if (!b) return;
+      const cur = activePlan();
+      if (cur && cur.bed === b.dataset.bed && cur.wake === b.dataset.wake) {
+        state.plan.chosen = null;
+        save();
+        renderTonight();
+        return;
+      }
+      state.plan.chosen = { date: tonightDate(), bed: b.dataset.bed, wake: b.dataset.wake };
+      save();
+      renderTonight();
+      $('#plan-chosen').scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+      toast('Tonight’s plan: into bed at ' + clkS(b.dataset.bed) + ', up at ' + clkS(b.dataset.wake) + '.');
+    });
+    $('#plan-clear').addEventListener('click', () => {
+      const before = state.plan.chosen;
+      state.plan.chosen = null;
+      save();
+      renderTonight();
+      toast('Cleared tonight’s plan.', 'Undo', () => { state.plan.chosen = before; save(); renderTonight(); });
+    });
+    $('#morning-rate').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-q]');
+      const e2 = entryFor($('#morning').dataset.date);
+      if (!b || !e2) return;
+      e2.quality = Number(b.dataset.q);
+      save();
+      renderTonight();
+      toast('Saved: you slept ' + FELT[e2.quality].toLowerCase() + '.', 'Undo', () => { e2.quality = ''; save(); renderTonight(); });
+    });
+    $('#morning-skip').addEventListener('click', () => {
+      state.watch.skip = $('#morning').dataset.date;
+      save({ noPush: true });
+      renderMorning();
     });
     $('#plan-now').addEventListener('click', () => {
       const d = new Date();
@@ -313,7 +469,7 @@
       return;
     }
     const prev = entryFor(editing || e.date);
-    if (prev && prev.source) Object.assign(e, { source: prev.source, stages: prev.stages, edited: true });
+    if (prev && prev.source) Object.assign(e, { source: prev.source, stages: prev.stages, hyp: prev.hyp, edited: true });
     if (editing && editing !== e.date) state.entries = state.entries.filter((x) => x.date !== editing);
     const replaced = entryFor(e.date);
     state.entries = state.entries.filter((x) => x.date !== e.date).concat([e]);
@@ -327,22 +483,31 @@
 
   function renderDiaryTable() {
     const sorted = state.entries.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
-    const tbody = $('#diary-table tbody');
-    $('#diary-empty').hidden = sorted.length > 0;
-    $('#diary-table').hidden = sorted.length === 0;
-    $('#diary-count').textContent = sorted.length ? sorted.length + (sorted.length === 1 ? ' night' : ' nights') : '';
-    tbody.innerHTML = sorted.map((e) => {
+    const has = sorted.length > 0;
+    $('#diary-empty').hidden = has;
+    $('#night-list').hidden = !has;
+    $('.nights-head').hidden = !has;
+    $('#nights-tip').hidden = !has;
+    $('#diary-count').textContent = has ? sorted.length + (sorted.length === 1 ? ' night' : ' nights') : '';
+    $('#night-list').innerHTML = sorted.map((e) => {
       const a = S.analyzeNight(e);
       const ok = a.errors.length === 0;
-      return '<tr>' +
-        '<td>' + esc(shortDate(e.date)) + (e.free ? ' <span class="tag">free</span>' : '') + (e.source ? ' <span class="tag">watch</span>' : '') + '</td>' +
-        '<td>' + esc(e.bed) + ' to ' + esc(e.outOfBed) + '</td>' +
-        '<td class="num">' + (ok ? S.formatDuration(a.tst) : '-') + '</td>' +
-        '<td class="num">' + (ok ? a.se.toFixed(0) + '%' : '-') + '</td>' +
-        '<td>' + (QUALITY[e.quality] || '<span class="muted">-</span>') + '</td>' +
-        '<td class="row-actions"><button type="button" class="link-btn" data-edit="' + esc(e.date) + '">Edit</button>' +
-        '<button type="button" class="link-btn" data-del="' + esc(e.date) + '">Delete</button></td>' +
-        '</tr>';
+      const d = esc(e.date);
+      const label = shortDate(e.date) + ', ' + (ok ? S.formatDuration(a.tst) + ' asleep, ' + a.se.toFixed(0) + '% efficiency' : 'times incomplete') +
+        (QUALITY[e.quality] ? ', ' + QUALITY[e.quality].toLowerCase() : '') + '. Show the night';
+      return '<li class="night-row" data-date="' + d + '">' +
+        '<button type="button" class="row-main" data-open="' + d + '" aria-label="' + esc(label) + '">' +
+          '<span class="c-date">' + esc(shortDate(e.date)) + (e.free ? ' <span class="tag">free</span>' : '') + (e.source ? ' <span class="tag">watch</span>' : '') + '</span>' +
+          '<span class="c-bed">' + esc(clkS(e.bed)) + ' to ' + esc(clkS(e.outOfBed)) + '</span>' +
+          '<span class="num">' + (ok ? S.formatDuration(a.tst) : '-') + '</span>' +
+          '<span class="num">' + (ok ? a.se.toFixed(0) + '%' : '-') + '</span>' +
+          '<span class="c-q">' + (QUALITY[e.quality] || '<span class="muted">-</span>') + '</span>' +
+        '</button>' +
+        '<div class="row-actions">' +
+          '<button type="button" class="row-act" data-edit="' + d + '">Edit<span class="visually-hidden"> ' + esc(shortDate(e.date)) + '</span></button>' +
+          '<button type="button" class="row-act del" data-del="' + d + '">Delete<span class="visually-hidden"> ' + esc(shortDate(e.date)) + '</span></button>' +
+        '</div>' +
+        '</li>';
     }).join('');
   }
 
@@ -350,10 +515,134 @@
     if (!form().date.value) resetForm();
     $('#watch-last').textContent = state.watch.last ? 'last import ' + shortDate(state.watch.last.slice(0, 10)) : '';
     renderDiaryTable();
-    const s = state.settings;
-    $('#set-target').value = s.target / 60;
-    $('#set-workdays').value = s.workdays;
-    $('#set-cycle').value = s.cycle;
+  }
+
+  /** Edit a night in the diary form, from anywhere. */
+  function startEdit(date) {
+    const run = () => {
+      if (!entryFor(date)) return;
+      editing = date;
+      fillForm(entryFor(date));
+      updateFormMode();
+      updatePreview();
+      form().scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+      form().bed.focus({ preventScroll: true });
+    };
+    go('diary', run);
+  }
+
+  function deleteNight(date) {
+    const removed = entryFor(date);
+    if (!removed) return;
+    state.entries = state.entries.filter((e) => e.date !== date);
+    save();
+    if (editing === date) resetForm();
+    renderCurrent();
+    toast('Deleted ' + shortDate(date) + '.', 'Undo', () => {
+      state.entries.push(removed);
+      save();
+      renderCurrent();
+    });
+  }
+
+  /* ---------- swipe a night on a phone to show Edit and Delete ---------- */
+
+  let swallowClick = false;
+  const closeRows = (except) => $$('.night-row.open').forEach((r) => { if (r !== except) r.classList.remove('open'); });
+
+  function bindSwipe(list) {
+    let st = null;
+    list.addEventListener('pointerdown', (e) => {
+      const main = e.target.closest('.row-main');
+      if (!main || e.pointerType === 'mouse' || !window.matchMedia('(max-width: 48rem)').matches) return;
+      const row = main.parentElement;
+      st = { row, main, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, moving: false, open: row.classList.contains('open') };
+    });
+    list.addEventListener('pointermove', (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      const dx = e.clientX - st.x;
+      const dy = e.clientY - st.y;
+      if (!st.moving) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { st = null; return; }
+        if (Math.abs(dx) < 10) return;
+        st.moving = true;
+        st.row.classList.add('swiping');
+        closeRows(st.row);
+        try { st.main.setPointerCapture(st.id); } catch (err) { /* capture is optional */ }
+      }
+      const w = st.row.querySelector('.row-actions').offsetWidth;
+      st.dx = Math.max(-w - 24, Math.min(0, dx - (st.open ? w : 0)));
+      st.main.style.transform = 'translateX(' + st.dx + 'px)';
+    });
+    const end = (e) => {
+      if (!st || (e && e.pointerId !== st.id)) return;
+      if (st.moving) {
+        const w = st.row.querySelector('.row-actions').offsetWidth;
+        st.row.classList.remove('swiping');
+        st.main.style.transform = '';
+        st.row.classList.toggle('open', st.dx < -w / 2);
+        swallowClick = true;
+        setTimeout(() => { swallowClick = false; }, 350);
+      }
+      st = null;
+    };
+    list.addEventListener('pointerup', end);
+    list.addEventListener('pointercancel', end);
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.night-row.open')) closeRows(null); });
+  }
+
+  /* ---------- one night in full ---------- */
+
+  let openDate = null;
+  let returnTo = null;
+
+  function openNight(date) {
+    const e = entryFor(date);
+    if (!e) return;
+    openDate = date;
+    // Safari doesn't focus a clicked button, so fall back to the night's row when closing
+    const active = document.activeElement;
+    returnTo = active && active !== document.body ? active : $('#night-list [data-open="' + date + '"]');
+    C.hideTip();
+    const a = S.analyzeNight(e);
+    $('#nd-title').textContent = C.longDay(date);
+    const row = (k, v) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>';
+    let html = '';
+    if (a.errors.length) html += '<p class="error">' + esc(a.errors.join(' ')) + '</p>';
+    else {
+      html += '<dl class="facts">' + row('Into bed', clk(a.bed)) + row('Asleep at', clk(a.onset)) + row('Woke', clk(a.finalWake)) + row('Out of bed', clk(a.outOfBed)) + '</dl>';
+      html += '<dl class="facts">' + row('Asleep', S.formatDuration(a.tst)) + row('In bed', S.formatDuration(a.tib)) + row('Efficiency', a.se.toFixed(0) + '%') +
+        row('To fall asleep', S.formatDuration(a.sol)) + row('Awake in the night', S.formatDuration(a.waso)) + row('Wake-ups', String(a.awakenings)) +
+        (a.nap ? row('Napped the day before', S.formatDuration(a.nap)) : '') + '</dl>';
+    }
+    html += '<p>' + (QUALITY[e.quality] ? 'How it felt: <strong>' + esc(FELT[e.quality].toLowerCase()) + '</strong>' : '<span class="muted">No rating yet. Edit the night to add one.</span>') +
+      (e.free ? '<span class="muted">. The next day was free.</span>' : '') + '</p>';
+    if (e.notes) html += '<p class="muted">' + esc(e.notes) + '</p>';
+    if (e.hyp && e.hyp.length) html += '<h3 class="sub">Sleep stages</h3><div class="chart" id="nd-hyp"></div>';
+    else if (e.stages && (e.stages.deep || e.stages.rem || e.stages.core)) {
+      html += '<h3 class="sub">Sleep stages</h3><p>Deep ' + S.formatDuration(e.stages.deep) + ', core ' + S.formatDuration(e.stages.core) + ', REM ' + S.formatDuration(e.stages.rem) + ', awake ' + S.formatDuration(e.stages.awake) + '.</p>' +
+        '<p class="muted note">Send this night again from your Shortcut or a Health export to see its stages through the night.</p>';
+    }
+    if (e.source) html += '<p class="muted note">From ' + (e.source === 'watch' ? 'Apple Watch' : 'Apple Health') + (e.edited ? ', then edited by you' : '') + '.</p>';
+    $('#nd-body').innerHTML = html;
+    const dlg = $('#night-dialog');
+    dlg.appendChild($('#tip')); // the tooltip has to live in the dialog's top layer to show above it
+    if (!dlg.open) dlg.showModal();
+    if (e.hyp && e.hyp.length) C.hypnogram($('#nd-hyp'), e.hyp);
+  }
+
+  function bindNightDialog() {
+    const dlg = $('#night-dialog');
+    $('#nd-close').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('close', () => {
+      C.hideTip();
+      document.body.appendChild($('#tip'));
+      if (returnTo && document.contains(returnTo) && returnTo.offsetParent !== null) returnTo.focus({ preventScroll: true });
+      returnTo = null;
+    });
+    $('#nd-edit').addEventListener('click', () => { returnTo = null; dlg.close(); startEdit(openDate); });
+    $('#nd-delete').addEventListener('click', () => { returnTo = null; dlg.close(); deleteNight(openDate); });
   }
 
   function download(name, type, text) {
@@ -437,54 +726,33 @@
       updatePreview();
     });
     $('#diary-cancel').addEventListener('click', resetForm);
-    $('#diary-table').addEventListener('click', (ev) => {
+    const list = $('#night-list');
+    list.addEventListener('click', (ev) => {
+      const open = ev.target.closest('[data-open]');
       const edit = ev.target.closest('[data-edit]');
       const del = ev.target.closest('[data-del]');
-      if (edit) {
-        editing = edit.dataset.edit;
-        fillForm(entryFor(editing));
-        updateFormMode();
-        updatePreview();
-        f.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        f.bed.focus({ preventScroll: true });
-      } else if (del) {
-        const date = del.dataset.del;
-        const removed = entryFor(date);
-        state.entries = state.entries.filter((e) => e.date !== date);
-        save();
-        if (editing === date) resetForm();
-        renderDiaryTable();
-        toast('Deleted ' + shortDate(date) + '.', 'Undo', () => {
-          state.entries.push(removed);
-          save();
-          renderDiaryTable();
-        });
+      if (edit) { closeRows(null); startEdit(edit.dataset.edit); }
+      else if (del) deleteNight(del.dataset.del);
+      else if (open) {
+        if (swallowClick) return;
+        const row = open.parentElement;
+        if (row.classList.contains('open')) { row.classList.remove('open'); return; }
+        openNight(open.dataset.open);
       }
     });
+    bindSwipe(list);
     $('#load-sample').addEventListener('click', () => {
       state.entries = state.entries.concat(sampleEntries().filter((s) => !entryFor(s.date)));
       save();
       resetForm();
       renderDiaryTable();
-      toast('Loaded a sample fortnight. Delete it any time from Settings.', 'Undo', () => {
+      toast('Loaded a sample fortnight. Delete it any time from Profile.', 'Undo', () => {
         state.entries = state.entries.filter((e) => e.notes !== 'Sample');
         save();
         resetForm();
         renderDiaryTable();
       });
     });
-
-    const setNum = (id, key, scale, min, max) => $(id).addEventListener('change', (e) => {
-      const v = Number(e.target.value);
-      if (!isFinite(v) || e.target.value === '' || v < min || v > max) { e.target.setAttribute('aria-invalid', 'true'); return; }
-      e.target.removeAttribute('aria-invalid');
-      state.settings[key] = Math.round(v * scale);
-      save();
-      toast('Settings saved.');
-    });
-    setNum('#set-target', 'target', 60, 4, 12);
-    setNum('#set-workdays', 'workdays', 1, 0, 7);
-    setNum('#set-cycle', 'cycle', 1, 60, 120);
 
     $('#export-csv').addEventListener('click', () => {
       const sorted = state.entries.slice().sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -622,14 +890,25 @@
     const sum = S.summarize(inRange);
     const target = state.settings.target;
     const balance = S.sleepBalance(inRange, target);
+    // the same number of nights just before this range, for the change on each figure
+    const before = S.lastNights(nights(), range, S.addDays(end, -range));
+    const was = before.length >= 2 ? S.summarize(before) : null;
+    const per = 'the ' + range + ' nights before';
+    const change = (now, then, kind) => {
+      if (!was) return '';
+      const d = kind === 'pct' ? Math.round(now) - Math.round(then) : Math.round(now - then);
+      if (d === 0) return 'same as ' + per;
+      const size = kind === 'pct' ? Math.abs(d) + (Math.abs(d) === 1 ? ' point' : ' points') : S.formatDuration(Math.abs(d));
+      return (d > 0 ? 'up ' : 'down ') + size + ' on ' + per;
+    };
 
-    const stat = (k, v, small) => '<div><dt>' + k + '</dt><dd>' + v + (small ? '<small>' + small + '</small>' : '') + '</dd></div>';
+    const stat = (k, v, small, delta) => '<div><dt>' + k + '</dt><dd>' + v + (small ? '<small>' + small + '</small>' : '') + (delta ? '<small class="delta">' + delta + '</small>' : '') + '</dd></div>';
     $('#stats').innerHTML =
-      stat('Asleep, average', S.formatDuration(sum.tst), 'goal ' + S.formatDuration(target)) +
-      stat('Efficiency', sum.se.toFixed(0) + '%', sum.se >= 85 ? 'healthy is 85% or more' : 'below the 85% mark') +
-      stat('To fall asleep', S.formatDuration(sum.sol), sum.sol > 30 ? 'over 30 minutes is long' : 'average') +
-      stat('Awake in the night', S.formatDuration(sum.waso), sum.waso > 30 ? 'over 30 minutes is long' : 'average') +
-      stat(balance < 0 ? 'Short of your goal' : 'Over your goal', S.formatDuration(Math.abs(balance)), 'in total, over ' + inRange.length + ' logged nights');
+      stat('Asleep, average', S.formatDuration(sum.tst), 'goal ' + S.formatDuration(target), was && change(sum.tst, was.tst)) +
+      stat('Efficiency', sum.se.toFixed(0) + '%', sum.se >= 85 ? 'healthy is 85% or more' : 'below the 85% mark', was && change(sum.se, was.se, 'pct')) +
+      stat('To fall asleep', S.formatDuration(sum.sol), sum.sol > 30 ? 'over 30 minutes is long' : 'average', was && change(sum.sol, was.sol)) +
+      stat('Awake in the night', S.formatDuration(sum.waso), sum.waso > 30 ? 'over 30 minutes is long' : 'average', was && change(sum.waso, was.waso)) +
+      stat(balance < 0 ? 'Short of your goal' : 'Over your goal', S.formatDuration(Math.abs(balance)), 'in total, over ' + inRange.length + ' logged nights', was ? '' : 'no earlier nights to compare');
 
     $('#tst-goal').textContent = 'goal ' + S.formatDuration(target);
     drawCharts(inRange, dates);
@@ -640,9 +919,9 @@
   }
 
   function drawCharts(inRange, dates) {
-    C.timeline($('#chart-timeline'), inRange, dates);
-    C.bars($('#chart-tst'), inRange, dates, state.settings.target);
-    C.line($('#chart-se'), inRange, dates);
+    C.timeline($('#chart-timeline'), inRange, dates, openNight);
+    C.bars($('#chart-tst'), inRange, dates, state.settings.target, openNight);
+    C.line($('#chart-se'), inRange, dates, openNight);
   }
 
   function metric(k, v, p, meter) {
@@ -651,11 +930,30 @@
       (p ? '<p>' + p + '</p>' : '') + '</div>';
   }
 
+  let hypDates = [];
+  let hypDate = null;
+
+  function renderHyp() {
+    const has = hypDates.length > 0;
+    $('#hyp-none').hidden = has;
+    $('.hyp-head').hidden = !has;
+    $('#chart-hyp').hidden = !has;
+    if (!has) return;
+    if (hypDates.indexOf(hypDate) === -1) hypDate = hypDates[hypDates.length - 1];
+    const i = hypDates.indexOf(hypDate);
+    $('#hyp-title').textContent = 'Night of ' + C.longDay(hypDate);
+    $('#hyp-prev').disabled = i === 0;
+    $('#hyp-next').disabled = i === hypDates.length - 1;
+    C.hypnogram($('#chart-hyp'), entryFor(hypDate).hyp);
+  }
+
   function renderStages(inRange) {
     const withStages = inRange.filter((n) => n.stages && (n.stages.deep || n.stages.rem || n.stages.core));
     const panel = $('#stages-panel');
     panel.hidden = withStages.length === 0;
     if (!withStages.length) return;
+    hypDates = inRange.map((n) => n.date).filter((d) => { const e = entryFor(d); return e && e.hyp && e.hyp.length; });
+    renderHyp();
     const avg = (k) => S.mean(withStages.map((n) => n.stages[k] || 0));
     const asleep = S.mean(withStages.map((n) => n.tst)) || 1;
     const rows = [['Deep', avg('deep')], ['Core', avg('core')], ['REM', avg('rem')], ['Awake', avg('awake')]];
@@ -692,15 +990,15 @@
     }
     const typeText = { early: 'Early type', intermediate: 'In between', late: 'Late type' }[c.type];
     $('#chrono').innerHTML =
-      metric('Chronotype', typeText, 'Mid-sleep on free days, corrected for catch-up sleep, is ' + S.formatClock(c.msfsc) + '. This is the Munich ChronoType measure: before 04:00 is early, after 05:00 is late.') +
-      metric('Social jetlag', S.formatDuration(c.socialJetlag), 'The shift between your mid-sleep on work nights (' + S.formatClock(c.msw) + ') and free nights (' + S.formatClock(c.msf) + '). ' +
+      metric('Chronotype', typeText, 'Mid-sleep on free days, corrected for catch-up sleep, is ' + clk(c.msfsc) + '. This is the Munich ChronoType measure: before 04:00 is early, after 05:00 is late.') +
+      metric('Social jetlag', S.formatDuration(c.socialJetlag), 'The shift between your mid-sleep on work nights (' + clk(c.msw) + ') and free nights (' + clk(c.msf) + '). ' +
         (c.socialJetlag >= 60 ? 'An hour or more is common and has been linked with poorer sleep, mood and metabolic health; narrowing the gap usually means earlier, brighter mornings on free days.' : 'Under an hour: your week and weekend are well aligned.')) +
       metric('Sleep on work and free nights', S.formatDuration(c.sdw) + ' and ' + S.formatDuration(c.sdf), c.sdf - c.sdw >= 60 ? 'You sleep much longer when free, a sign of sleep debt from the working week.' : '');
   }
 
   function renderInsightsTable(inRange) {
     const rows = inRange.slice().reverse().map((n) =>
-      '<tr><td>' + shortDate(n.date) + (n.free ? ' <span class="tag">free</span>' : '') + '</td><td>' + S.formatClock(n.bed) + '</td><td>' + S.formatClock(n.onset) + '</td><td>' + S.formatClock(n.finalWake) + '</td>' +
+      '<tr><td><button type="button" class="link-btn" data-open="' + n.date + '">' + shortDate(n.date) + '</button>' + (n.free ? ' <span class="tag">free</span>' : '') + '</td><td>' + clk(n.bed) + '</td><td>' + clk(n.onset) + '</td><td>' + clk(n.finalWake) + '</td>' +
       '<td class="num">' + S.formatDuration(n.tib) + '</td><td class="num">' + S.formatDuration(n.tst) + '</td><td class="num">' + n.se.toFixed(0) + '%</td><td class="num">' + n.sol + 'm</td><td class="num">' + n.waso + 'm</td></tr>').join('');
     $('#insights-table').innerHTML = '<thead><tr><th scope="col">Night of</th><th scope="col">Into bed</th><th scope="col">Asleep at</th><th scope="col">Woke</th><th scope="col" class="num">In bed</th><th scope="col" class="num">Asleep</th><th scope="col" class="num">Efficiency</th><th scope="col" class="num">To sleep</th><th scope="col" class="num">Awake</th></tr></thead><tbody>' + rows + '</tbody>';
   }
@@ -711,13 +1009,19 @@
       save();
       renderInsights();
     }));
+    $('#insights-table').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openNight(b.dataset.open); });
+    $('#hyp-prev').addEventListener('click', () => { hypDate = hypDates[Math.max(0, hypDates.indexOf(hypDate) - 1)]; renderHyp(); });
+    $('#hyp-next').addEventListener('click', () => { hypDate = hypDates[Math.min(hypDates.length - 1, hypDates.indexOf(hypDate) + 1)]; renderHyp(); });
     let t = null;
     let lastW = window.innerWidth;
     window.addEventListener('resize', () => {
       if (window.innerWidth === lastW) return; // mobile URL bar resizes only change height
       lastW = window.innerWidth;
       clearTimeout(t);
-      t = setTimeout(() => { if (current === 'insights') renderInsights(); }, 150);
+      t = setTimeout(() => {
+        if (current === 'insights') renderInsights();
+        if ($('#night-dialog').open && $('#nd-hyp')) C.hypnogram($('#nd-hyp'), (entryFor(openDate) || {}).hyp);
+      }, 150);
     });
   }
 
@@ -730,8 +1034,8 @@
     if (!coach) return renderCoachSetup();
 
     const bed = S.windowBedtime(coach.wake, coach.tib);
-    $('#cw-bed').textContent = bed;
-    $('#cw-wake').textContent = coach.wake;
+    $('#cw-bed').textContent = clkS(bed);
+    $('#cw-wake').textContent = clkS(coach.wake);
     $('#cw-tib').textContent = S.formatDuration(coach.tib) + ' in bed. Started ' + shortDate(coach.started) + '.';
 
     const since = coach.lastChange;
@@ -741,6 +1045,17 @@
     const due = S.addDays(since, 7);
     const ci = $('#checkin');
     $('#ci-when').textContent = days >= 7 ? 'due now' : 'next on ' + shortDate(due);
+    const day = Math.min(7, days + 1);
+    const r = 34;
+    const c = 2 * Math.PI * r;
+    $('#ci-week').innerHTML =
+      '<svg class="ring" viewBox="0 0 80 80" width="80" height="80" aria-hidden="true">' +
+        '<circle cx="40" cy="40" r="' + r + '" class="ring-track"/>' +
+        '<circle cx="40" cy="40" r="' + r + '" class="ring-fill" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - day / 7)).toFixed(1) + '" transform="rotate(-90 40 40)"/>' +
+        '<text x="40" y="46" text-anchor="middle" class="ring-n">' + (days >= 7 ? '7' : day) + '</text>' +
+      '</svg>' +
+      '<div><p class="week-day">' + (days >= 7 ? 'The week is done' : 'Day ' + day + ' of 7') + '</p>' +
+      '<p class="muted">' + week.length + (week.length === 1 ? ' night' : ' nights') + ' logged this week' + (week.length < 5 ? ', 5 needed for the check-in' : '') + '</p></div>';
     let html = '<p>' + (week.length
       ? 'Since ' + shortDate(since) + ': ' + week.length + (week.length === 1 ? ' night' : ' nights') + ' logged, efficiency ' + avgSe.toFixed(0) + '%, asleep ' + S.formatDuration(S.mean(week.map((n) => n.tst))) + ' on average.'
       : 'No nights logged since ' + shortDate(since) + ' yet. Keep the diary every morning.') + '</p>';
@@ -749,10 +1064,10 @@
     } else if (week.length < 5) {
       html += '<p class="muted">The check-in needs at least 5 logged nights since ' + shortDate(since) + '; you have ' + week.length + '. Fill in the missing mornings in the diary if you can remember them.</p>';
     } else {
-      const r = S.titrate(coach.tib, avgSe, { olderAdult: coach.older });
+      const r = S.titrate(coach.tib, avgSe, { olderAdult: coach.older || state.settings.older });
       const verb = { extend: 'Widen the window by 15 minutes', shorten: 'Narrow the window by 15 minutes', hold: 'Keep the window as it is' }[r.action];
       const newBed = S.windowBedtime(coach.wake, r.tib);
-      html += '<p><strong>' + verb + '.</strong> ' + r.reason + (r.action !== 'hold' ? ' New window: ' + newBed + ' to ' + coach.wake + ', ' + S.formatDuration(r.tib) + ' in bed.' : '') + '</p>';
+      html += '<p><strong>' + verb + '.</strong> ' + r.reason + (r.action !== 'hold' ? ' New window: ' + clkS(newBed) + ' to ' + clkS(coach.wake) + ', ' + S.formatDuration(r.tib) + ' in bed.' : '') + '</p>';
       if (r.action === 'extend') html += '<p class="muted">Stop widening once you feel rested in the day, even if efficiency stays high.</p>';
       html += '<div class="actions"><button type="button" class="btn" id="ci-apply" data-tib="' + r.tib + '" data-action="' + r.action + '" data-se="' + avgSe.toFixed(1) + '">' + (r.action === 'hold' ? 'Confirm and start a new week' : 'Apply the new window') + '</button></div>';
     }
@@ -761,7 +1076,7 @@
     $('#coach-history').innerHTML = coach.history.slice().reverse().map((h) => {
       const what = { start: 'Started', extend: 'Widened', shorten: 'Narrowed', hold: 'Held' }[h.action] || h.action;
       return '<li><span>' + shortDate(h.date) + '</span><span class="d">' + what + (h.se != null ? ', efficiency ' + Number(h.se).toFixed(0) + '%' : '') + '</span>' +
-        '<span class="w">' + S.windowBedtime(coach.wake, h.tib) + ' to ' + coach.wake + '</span></li>';
+        '<span class="w">' + clkS(S.windowBedtime(coach.wake, h.tib)) + ' to ' + clkS(coach.wake) + '</span></li>';
     }).join('');
   }
 
@@ -777,16 +1092,23 @@
       $('#coach-start').hidden = true;
       return;
     }
+    if (!coachTouched) {
+      $('#coach-wake').value = state.settings.wake || '06:30';
+      $('#coach-older').checked = !!state.settings.older;
+    }
     const wake = $('#coach-wake').value || '06:30';
     el.innerHTML =
       '<p>From your last ' + w.nights + ' nights you sleep about <strong>' + S.formatDuration(w.avgTst) + '</strong> a night at <strong>' + w.avgSe.toFixed(0) + '%</strong> efficiency.</p>' +
       (w.avgSe >= 85 ? '<p class="muted">Your efficiency is already 85% or more. Sleep restriction helps most when you lie awake a lot; you may not need it. Talk it over with a clinician if your sleep still troubles you.</p>' : '') +
-      '<p>Your starting window: <strong>' + S.formatDuration(w.tib) + '</strong> in bed' + (w.tib === 300 ? ' (the 5 hour minimum)' : '') + ', which with a ' + wake + ' rise time is <strong>' + S.windowBedtime(wake, w.tib) + ' to ' + wake + '</strong>.</p>';
+      '<p>Your starting window: <strong>' + S.formatDuration(w.tib) + '</strong> in bed' + (w.tib === 300 ? ' (the 5 hour minimum)' : '') + ', which with a ' + clkS(wake) + ' rise time is <strong>' + clkS(S.windowBedtime(wake, w.tib)) + ' to ' + clkS(wake) + '</strong>.</p>';
     $('#coach-start').hidden = false;
   }
 
+  let coachTouched = false;
+
   function bindCoach() {
-    $('#coach-wake').addEventListener('input', () => { if (!state.coach) renderCoachSetup(); });
+    $('#coach-wake').addEventListener('input', () => { coachTouched = true; if (!state.coach) renderCoachSetup(); });
+    $('#coach-older').addEventListener('change', () => { coachTouched = true; });
     $('#coach-begin').addEventListener('click', () => {
       const wake = $('#coach-wake').value;
       if (S.parseClock(wake) == null) { $('#coach-wake').setAttribute('aria-invalid', 'true'); return; }
@@ -797,7 +1119,7 @@
       state.coach = { wake, tib: w.tib, older: $('#coach-older').checked, started: start, lastChange: start, history: [{ date: start, tib: w.tib, action: 'start', se: w.avgSe }] };
       save();
       renderCoach();
-      toast('Your sleep window starts tonight: ' + S.windowBedtime(wake, w.tib) + ' to ' + wake + '.');
+      toast('Your sleep window starts tonight: ' + clkS(S.windowBedtime(wake, w.tib)) + ' to ' + clkS(wake) + '.');
     });
     $('#checkin').addEventListener('click', (e) => {
       const b = e.target.closest('#ci-apply');
@@ -809,7 +1131,7 @@
       state.coach.history.push({ date: today(), tib, action: b.dataset.action, se: Number(b.dataset.se) });
       save();
       renderCoach();
-      toast('New window: ' + S.windowBedtime(state.coach.wake, tib) + ' to ' + state.coach.wake + '.', 'Undo', () => {
+      toast('New window: ' + clkS(S.windowBedtime(state.coach.wake, tib)) + ' to ' + clkS(state.coach.wake) + '.', 'Undo', () => {
         state.coach = JSON.parse(before);
         save();
         renderCoach();
@@ -964,17 +1286,22 @@
     });
   }
 
-  /* ================= account and sync ================= */
+  /* ================= account, profile and sync ================= */
 
   const cfg = window.OVERNIGHT_CONFIG || {};
   const cloud = window.Cloud.createClient({ url: cfg.supabaseUrl, key: cfg.supabaseKey, storage: localStorage });
-  let authMode = 'signin';
+  const EMAIL_KEY = 'overnight.email';
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  let authMode = 'signin'; // signin | signup | link
+  let sent = null; // { kind: 'signup' | 'link', email } while the "check your email" card shows
+  let resendAt = 0;
   let resetMode = false;
   let syncing = null;
   let syncAgain = false;
   let lastSync = 0;
   let syncError = '';
   let pushTimer = null;
+  let syncCodeLoaded = false;
 
   function schedulePush() {
     if (!cloud.signedIn) return;
@@ -985,8 +1312,10 @@
   /** Pull the cloud copy, merge it, take any Apple Watch nights from the inbox, push the result. */
   async function sync() {
     if (!cloud.signedIn) return;
+    if (!navigator.onLine) { renderMe(); return; }
     if (syncing) { syncAgain = true; return syncing; }
     syncing = (async () => {
+      renderMe();
       try {
         const remote = await cloud.pull();
         state = window.Cloud.mergeStates(state, remote);
@@ -1011,7 +1340,8 @@
         if (!cloud.signedIn) toast(syncError);
       } finally {
         syncing = null;
-        renderAccountLink();
+        renderMe();
+        renderOffline();
         if (current) renderCurrent();
         if (syncAgain) { syncAgain = false; sync(); }
       }
@@ -1019,43 +1349,130 @@
     return syncing;
   }
 
-  function renderAccountLink() {
-    const link = $('#account-link');
-    link.textContent = cloud.signedIn && cloud.user ? cloud.user.email : 'Sign in';
+  /* ---------- the profile button and its menu ---------- */
+
+  function ago(t) {
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60);
+    if (h < 24) return h + ' h ago';
+    return 'on ' + new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   }
 
-  function renderAccount() {
-    renderAccountLink();
-    $('#acct-off').hidden = cloud.configured;
-    $('#acct-out').hidden = !cloud.configured || cloud.signedIn;
-    $('#acct-in').hidden = !cloud.configured || !cloud.signedIn || resetMode;
-    $('#acct-reset').hidden = !(cloud.configured && cloud.signedIn && resetMode);
-    if (!cloud.configured) return;
-    if (!cloud.signedIn) {
-      $$('[data-auth]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.auth === authMode)));
-      const f = $('#auth-form');
-      f.password.setAttribute('autocomplete', authMode === 'signup' ? 'new-password' : 'current-password');
-      $('#auth-submit').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
-      $('#auth-hint').hidden = authMode !== 'signup';
-      $('#auth-forgot').hidden = authMode === 'signup';
-      return;
-    }
-    $('#acct-email').textContent = cloud.user ? cloud.user.email : '';
-    $('#acct-sync').textContent = syncing ? 'syncing…' : lastSync ? 'synced ' + new Date(lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-    $('#acct-error').textContent = syncError;
-    $('#feed-url').value = cloud.ingestUrl;
-    $('#feed-key').value = cloud.key;
-    if (!$('#feed-code').value) loadSyncCode();
+  function syncStatus() {
+    if (!cloud.configured || !cloud.signedIn) return 'On this device only';
+    if (syncing) return 'Syncing…';
+    if (!navigator.onLine) return 'Offline, will sync later';
+    if (syncError) return 'Couldn’t sync: ' + syncError;
+    if (lastSync) return 'Synced ' + ago(lastSync);
+    return 'Not synced yet';
   }
 
-  async function loadSyncCode(fresh) {
-    try {
-      let code = fresh ? null : await cloud.syncCode();
-      if (!code) code = await cloud.rotateSyncCode();
-      $('#feed-code').value = code || '';
-    } catch (e) {
-      $('#acct-error').textContent = 'Could not load your sync code. ' + (e.message || '');
-    }
+  const userEmail = () => (cloud.signedIn && cloud.user && cloud.user.email) || '';
+
+  function initials() {
+    const name = (state.settings.name || '').trim();
+    if (name) return name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+    const email = userEmail();
+    return email ? email[0].toUpperCase() : '';
+  }
+
+  const PERSON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.3 3.9-5 7-5s5.8 1.7 7 5"/></svg>';
+
+  function renderMe() {
+    const ini = initials();
+    const face = ini ? esc(ini) : PERSON;
+    $('#me-initials').innerHTML = face;
+    $('#pf-initials').innerHTML = face;
+    const signedIn = cloud.signedIn;
+    const email = userEmail();
+    const name = state.settings.name || '';
+    $('#me-name').textContent = name || (signedIn ? 'Signed in' : 'Not signed in');
+    $('#me-email').textContent = email;
+    $('#me-email').hidden = !email;
+    $('#me-sync').textContent = syncStatus();
+    $('#me-label').textContent = 'Account menu' + (name ? ', ' + name : email ? ', ' + email : '');
+    $('#me-btn').classList.toggle('is-in', signedIn);
+    $('[data-me="sync"]').hidden = !signedIn;
+    $('[data-me="signout"]').hidden = !signedIn;
+    $('[data-me="signin"]').hidden = signedIn || !cloud.configured;
+    if (current === 'profile') renderProfileStatus();
+  }
+
+  const menuItems = () => $$('#me-menu [role="menuitem"]').filter((b) => !b.hidden);
+
+  function openMenu(focusLast) {
+    renderMe();
+    $('#me-pop').hidden = false;
+    $('#me-btn').setAttribute('aria-expanded', 'true');
+    const items = menuItems();
+    const it = focusLast ? items[items.length - 1] : items[0];
+    if (it) it.focus();
+  }
+
+  function closeMenu(refocus) {
+    if ($('#me-pop').hidden) return;
+    $('#me-pop').hidden = true;
+    $('#me-btn').setAttribute('aria-expanded', 'false');
+    if (refocus) $('#me-btn').focus();
+  }
+
+  /** Go to a view, then run `then` once it has rendered. */
+  function go(view, then) {
+    if (current === view) { if (then) then(); return; }
+    afterRoute = then || null;
+    location.hash = '#' + view;
+  }
+
+  const focusHeading = (id) => () => { const h = $(id); if (h) h.focus({ preventScroll: true }); };
+
+  function bindMenu() {
+    const btn = $('#me-btn');
+    btn.addEventListener('click', () => ($('#me-pop').hidden ? openMenu(false) : closeMenu(false)));
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); openMenu(false); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); openMenu(true); }
+      else if (e.key === 'Escape') closeMenu(false);
+    });
+    $('#me-pop').addEventListener('keydown', (e) => {
+      const items = menuItems();
+      const i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+      else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); }
+      else if (e.key === 'Tab') closeMenu(false);
+    });
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#me')) closeMenu(false); });
+    $('#me-menu').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-me]');
+      if (!b) return;
+      const what = b.dataset.me;
+      closeMenu(what === 'sync' || what === 'signout');
+      if (what === 'sync') {
+        await sync();
+        toast(syncError ? 'Couldn’t sync: ' + syncError : navigator.onLine ? 'Synced.' : 'You’re offline. Overnight will sync when you’re back.');
+      } else if (what === 'profile') go('profile', focusHeading('#profile-h'));
+      else if (what === 'watch') {
+        go('profile', () => {
+          const h = $('#pf-watch-h');
+          h.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+          h.focus({ preventScroll: true });
+        });
+      } else if (what === 'signin') go('account', () => $('#auth-email').focus());
+      else if (what === 'signout') signOut();
+    });
+  }
+
+  /* ---------- sign in, sign up, email links ---------- */
+
+  function fieldError(which, msg) {
+    const input = which === 'email' ? $('#auth-email') : $('#auth-password');
+    $('#auth-' + which + '-err').textContent = msg || '';
+    if (msg) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
   }
 
   function authMessage(err, ok) {
@@ -1063,67 +1480,350 @@
     $('#auth-ok').textContent = ok || '';
   }
 
+  function updateChecks() {
+    const f = $('#auth-form');
+    const rows = [
+      ['email', EMAIL_RE.test(f.email.value.trim()), 'A valid email address'],
+      ['length', f.password.value.length >= 8, 'At least 8 characters'],
+    ];
+    for (const [k, met, text] of rows) {
+      const li = $('[data-check="' + k + '"]');
+      li.classList.toggle('met', met);
+      li.setAttribute('aria-label', text + (met ? ', done' : ', not yet'));
+      if (met) fieldError(k === 'email' ? 'email' : 'pw', '');
+    }
+  }
+
+  function renderAccount() {
+    const on = cloud.configured;
+    const showReset = on && cloud.signedIn && resetMode;
+    $('#acct-off').hidden = on;
+    $('#acct-reset').hidden = !showReset;
+    $('#acct-sent').hidden = !on || showReset || !sent;
+    $('#acct-out').hidden = !on || showReset || !!sent || cloud.signedIn;
+    $('#account-h').textContent = showReset ? 'New password' : authMode === 'signup' ? 'Create an account' : 'Sign in';
+    if (!on) return;
+    if (sent) {
+      $('#sent-email').textContent = sent.email;
+      $('#sent-more').textContent = sent.kind === 'signup'
+        ? 'Open it on this device to confirm your account. It can take a minute to arrive, so check spam too.'
+        : 'Open it on this device to sign in. The link works once and expires after an hour.';
+    }
+    const f = $('#auth-form');
+    if (!f.email.value) f.email.value = localStorage.getItem(EMAIL_KEY) || '';
+    const link = authMode === 'link';
+    $$('[data-auth]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.auth === (link ? 'signin' : authMode))));
+    $('#auth-pw-field').hidden = link;
+    f.password.setAttribute('autocomplete', authMode === 'signup' ? 'new-password' : 'current-password');
+    $('#auth-submit').textContent = authMode === 'signup' ? 'Create account' : link ? 'Email me a link' : 'Sign in';
+    $('#auth-hint').hidden = authMode !== 'signup';
+    $('#auth-forgot').hidden = authMode !== 'signin';
+    $('#auth-link-mode').textContent = link ? 'Use my password instead' : 'Email me a sign-in link instead';
+    $('#auth-link-mode').parentElement.hidden = authMode === 'signup';
+    $('[data-check="length"]').hidden = authMode !== 'signup';
+    updateChecks();
+  }
+
+  function showAuthError(e) {
+    const msg = (e && e.message) || 'Something went wrong.';
+    if (/^Confirm/.test(msg)) authMessage(msg);
+    else if (/password|match/i.test(msg)) { fieldError('pw', msg); $('#auth-password').focus(); }
+    else if (/email|account/i.test(msg)) { fieldError('email', msg); $('#auth-email').focus(); }
+    else authMessage(msg);
+  }
+
+  async function afterSignIn(msg) {
+    sent = null;
+    resetMode = false;
+    syncCodeLoaded = false;
+    renderMe();
+    renderOffline();
+    go('profile', focusHeading('#profile-h'));
+    await sync();
+    toast(msg);
+  }
+
+  async function signOut() {
+    await cloud.signOut();
+    afterSignOut('Signed out. Your nights stay on this device.');
+  }
+
+  function afterSignOut(msg) {
+    $('#feed-code').value = '';
+    syncCodeLoaded = false;
+    lastSync = 0;
+    syncError = '';
+    renderMe();
+    renderOffline();
+    if (current) renderCurrent();
+    toast(msg);
+  }
+
+  /** Back from an email link (confirm sign-up, sign-in link, email change or password reset). */
+  async function takeAuthRedirect() {
+    const p = new URLSearchParams(location.hash.replace(/^#/, ''));
+    if (p.get('message') && !p.get('access_token')) {
+      history.replaceState(null, '', location.pathname + location.search + '#profile');
+      toast(p.get('message').replace(/\+/g, ' '));
+      return true;
+    }
+    const r = await cloud.takeRedirect(location.hash);
+    if (!r) return false;
+    history.replaceState(null, '', location.pathname + location.search + '#account');
+    sent = null;
+    if (r.error) toast('That link didn’t work: ' + r.error);
+    else if (r.type === 'recovery') resetMode = true;
+    else if (r.type === 'email_change') toast('Your email is now ' + userEmail() + '.');
+    else if (r.type === 'signup') toast('Email confirmed. You’re signed in.');
+    else toast('Signed in.');
+    return true;
+  }
+
+  async function loadSyncCode(fresh) {
+    try {
+      let code = fresh ? null : await cloud.syncCode();
+      if (!code) code = await cloud.rotateSyncCode();
+      $('#feed-code').value = code || '';
+      syncCodeLoaded = true;
+    } catch (e) {
+      $('#pf-error').textContent = 'Could not load your sync code. ' + (e.message || '');
+    }
+  }
+
+  /* ---------- the profile page ---------- */
+
+  function whenText(iso) {
+    const d = new Date(iso);
+    const day = S.todayLocal(d);
+    const label = day === today() ? 'Today' : day === S.addDays(today(), -1) ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    return label + ' at ' + clk(d.getHours() * 60 + d.getMinutes());
+  }
+
+  function renderProfileStatus() {
+    $('#pf-sync').textContent = syncStatus();
+    $('#pf-error').textContent = cloud.signedIn ? syncError : '';
+  }
+
+  function renderProfile() {
+    renderMe();
+    const signedIn = cloud.signedIn;
+    const email = userEmail();
+    const s = state.settings;
+    $('#pf-who').textContent = s.name ? s.name + (email ? ', ' + email : '') : email || 'Not signed in. Everything stays on this device.';
+    renderProfileStatus();
+    $('#pf-signin').hidden = signedIn || !cloud.configured;
+    $('#pf-sync-now').hidden = !signedIn;
+    $('#pf-signout').hidden = !signedIn;
+    $('#pf-account-text').textContent = !cloud.configured
+      ? 'Accounts aren’t switched on for this copy of Overnight. Everything works on this device.'
+      : signedIn
+        ? 'Signed in as ' + email + '. Your diary, settings and coach plan sync across your devices.'
+        : 'Sign in to keep your diary in sync across devices and have your iPhone send Apple Watch sleep here.';
+
+    const f = $('#about-form');
+    const set = (el, v) => { if (document.activeElement !== el) { el.value = v; el.removeAttribute('aria-invalid'); } };
+    set(f.name, s.name || '');
+    set(f.target, s.target / 60);
+    set(f.wake, s.wake || '07:00');
+    set(f.workdays, s.workdays);
+    set(f.cycle, s.cycle);
+    $$('input[name="age"]', f).forEach((r) => { r.checked = r.value === (s.older ? 'older' : 'adult'); });
+    $$('input[name="clock"]', f).forEach((r) => { r.checked = r.value === (s.clock || '24'); });
+    if (!f.querySelector('[aria-invalid="true"]')) $('#about-saved').textContent = '';
+
+    $('#pw-last').textContent = state.watch.last ? whenText(state.watch.last) : 'Not yet';
+    const from = S.addDays(S.defaultNightOf(), -6);
+    $('#pw-week').textContent = state.entries.filter((e) => e.source && e.date >= from).length + ' of 7';
+    $('#pw-out').hidden = signedIn;
+    $('#pw-feed').hidden = !signedIn;
+    $('#pf-security').hidden = !signedIn;
+    $('#pf-delete').hidden = !signedIn;
+    $('#pf-data-text').textContent = signedIn
+      ? 'Your data is on this device and in your account. Deleting it here deletes it on all your devices.'
+      : 'Everything is kept in this browser. Export a copy if you change devices.';
+    if (signedIn) {
+      $('#feed-url').value = cloud.ingestUrl;
+      $('#feed-key').value = cloud.key;
+      if (!syncCodeLoaded) loadSyncCode();
+    }
+  }
+
+  function renderOffline() {
+    $('#offline').hidden = navigator.onLine;
+    $('#offline-more').textContent = cloud.signedIn
+      ? 'Changes are saved on this device and sync when you’re back online.'
+      : 'Everything still works on this device.';
+  }
+
+  function formMsg(el, text, good) {
+    el.textContent = text || '';
+    el.classList.toggle('good', !!good && !!text);
+    el.classList.toggle('bad', !good && !!text);
+  }
+
+  async function busy(btn, label, work) {
+    const was = btn.textContent;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = label;
+    try { return await work(); } finally {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+      btn.textContent = was;
+    }
+  }
+
   function bindAccount() {
+    $$('.pw-toggle').forEach((b) => b.addEventListener('click', () => {
+      const input = document.getElementById(b.getAttribute('aria-controls'));
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      b.textContent = show ? 'Hide' : 'Show';
+      input.focus();
+    }));
+    const pw = $('#auth-password');
+    const caps = (e) => { $('#auth-caps').hidden = !(e.getModifierState && e.getModifierState('CapsLock')); };
+    pw.addEventListener('keydown', caps);
+    pw.addEventListener('keyup', caps);
+    pw.addEventListener('blur', () => { $('#auth-caps').hidden = true; });
+
     $$('[data-auth]').forEach((b) => b.addEventListener('click', () => {
       authMode = b.dataset.auth;
       authMessage();
+      fieldError('email', '');
+      fieldError('pw', '');
       renderAccount();
     }));
+    $('#auth-link-mode').addEventListener('click', () => {
+      authMode = authMode === 'link' ? 'signin' : 'link';
+      authMessage();
+      fieldError('pw', '');
+      renderAccount();
+      $('#auth-email').focus();
+    });
+    $('#auth-form').addEventListener('input', updateChecks);
+
     $('#auth-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const f = ev.target;
       const email = f.email.value.trim();
       const password = f.password.value;
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { authMessage('Enter a valid email address.'); f.email.focus(); return; }
-      if (password.length < 8) { authMessage('Use at least 8 characters for the password.'); f.password.focus(); return; }
-      const btn = $('#auth-submit');
-      btn.disabled = true;
       authMessage();
+      fieldError('email', '');
+      fieldError('pw', '');
+      if (!EMAIL_RE.test(email)) { fieldError('email', 'Enter an email address like name@example.com.'); f.email.focus(); return; }
+      if (authMode !== 'link' && !password) { fieldError('pw', 'Enter your password.'); f.password.focus(); return; }
+      if (authMode === 'signup' && password.length < 8) { fieldError('pw', 'Use at least 8 characters.'); f.password.focus(); return; }
+      const label = authMode === 'signup' ? 'Creating account…' : authMode === 'link' ? 'Sending link…' : 'Signing in…';
+      let next = null;
       try {
-        if (authMode === 'signup') {
-          const r = await cloud.signUp(email, password);
-          if (r.confirm) { authMessage('', 'Almost done: open the link we sent to ' + email + ' to confirm your account, then sign in.'); authMode = 'signin'; renderAccount(); return; }
-        } else {
-          await cloud.signIn(email, password);
-        }
-        f.reset();
-        renderAccount();
-        await sync();
-        toast('Signed in. Your diary now syncs across devices.');
+        await busy($('#auth-submit'), label, async () => {
+          localStorage.setItem(EMAIL_KEY, email);
+          if (authMode === 'link') {
+            await cloud.sendSignInLink(email);
+            sent = { kind: 'link', email };
+          } else if (authMode === 'signup') {
+            const r = await cloud.signUp(email, password);
+            if (r.confirm) sent = { kind: 'signup', email };
+            else next = 'Account created. Your diary now syncs across devices.';
+          } else {
+            await cloud.signIn(email, password);
+            next = 'Signed in. Your diary now syncs across devices.';
+          }
+        });
       } catch (e) {
-        authMessage(e.message || 'Something went wrong.');
-      } finally {
-        btn.disabled = false;
+        showAuthError(e);
+        return;
       }
+      f.password.value = '';
+      if (sent) {
+        resendAt = Date.now() + 60000;
+        $('#sent-status').textContent = '';
+        renderAccount();
+        $('#sent-resend').focus();
+      } else if (next) await afterSignIn(next);
     });
+
     $('#auth-forgot').addEventListener('click', async () => {
-      const email = $('#auth-form').email.value.trim();
-      if (!email) { authMessage('Type your email above first, then tap Forgot password.'); $('#auth-form').email.focus(); return; }
+      const email = $('#auth-email').value.trim();
+      if (!EMAIL_RE.test(email)) { fieldError('email', 'Type your email first, then tap Forgot password.'); $('#auth-email').focus(); return; }
       try {
-        await cloud.resetPassword(email);
-        authMessage('', 'If there is an account for ' + email + ', a reset link is on its way.');
+        await busy($('#auth-forgot'), 'Sending…', () => cloud.resetPassword(email));
+        authMessage('', 'If there’s an account for ' + email + ', a reset link is on its way.');
       } catch (e) { authMessage(e.message); }
     });
+
+    $('#sent-resend').addEventListener('click', async () => {
+      if (!sent) return;
+      const wait = Math.ceil((resendAt - Date.now()) / 1000);
+      if (wait > 0) { $('#sent-status').textContent = 'You can send it again in ' + wait + ' seconds.'; return; }
+      try {
+        await busy($('#sent-resend'), 'Sending…', () => (sent.kind === 'signup' ? cloud.resendSignup(sent.email) : cloud.sendSignInLink(sent.email)));
+        resendAt = Date.now() + 60000;
+        $('#sent-status').textContent = 'Sent again. Give it a minute to arrive.';
+      } catch (e) { $('#sent-status').textContent = e.message; }
+    });
+    $('#sent-wrong').addEventListener('click', () => {
+      authMode = sent && sent.kind === 'link' ? 'link' : 'signup';
+      sent = null;
+      $('#sent-status').textContent = '';
+      renderAccount();
+      const i = $('#auth-email');
+      i.focus();
+      i.select();
+    });
+
     $('#reset-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      const pw = ev.target.password.value;
-      if (pw.length < 8) { $('#reset-error').textContent = 'Use at least 8 characters.'; return; }
+      const pwd = ev.target.password.value;
+      if (pwd.length < 8) { $('#reset-error').textContent = 'Use at least 8 characters.'; return; }
       try {
-        await cloud.updatePassword(pw);
+        await busy($('button[type="submit"]', ev.target), 'Saving…', () => cloud.updatePassword(pwd));
         resetMode = false;
         ev.target.reset();
-        renderAccount();
         toast('Password changed.');
+        go('profile');
       } catch (e) { $('#reset-error').textContent = e.message; }
     });
-    $('#acct-sync-now').addEventListener('click', async () => { renderAccount(); await sync(); });
-    $('#acct-signout').addEventListener('click', async () => {
-      await cloud.signOut();
-      $('#feed-code').value = '';
-      lastSync = 0;
-      renderAccount();
-      toast('Signed out. Your nights stay on this device.');
+
+    $('#pf-sync-now').addEventListener('click', async () => { await sync(); if (!syncError) toast('Synced.'); });
+    $('#pf-signout').addEventListener('click', signOut);
+
+    let savedT = null;
+    const about = $('#about-form');
+    about.addEventListener('submit', (e) => e.preventDefault());
+    about.addEventListener('change', (e) => {
+      const el = e.target;
+      const s = state.settings;
+      let ok = true;
+      const num = (min, max) => {
+        const v = Number(el.value);
+        if (el.value === '' || !isFinite(v) || v < min || v > max) { el.setAttribute('aria-invalid', 'true'); ok = false; return null; }
+        el.removeAttribute('aria-invalid');
+        return v;
+      };
+      switch (el.name) {
+        case 'name': s.name = el.value.trim().slice(0, 60); break;
+        case 'age': s.older = el.value === 'older'; if (state.coach) state.coach.older = s.older; break;
+        case 'clock': s.clock = el.value === '12' ? '12' : '24'; break;
+        case 'target': { const v = num(4, 12); if (v != null) s.target = Math.round(v * 60); break; }
+        case 'wake':
+          if (S.parseClock(el.value) == null) { el.setAttribute('aria-invalid', 'true'); ok = false; }
+          else { el.removeAttribute('aria-invalid'); s.wake = el.value; state.plan.wake = el.value; }
+          break;
+        case 'workdays': { const v = num(0, 7); if (v != null) s.workdays = Math.round(v); break; }
+        case 'cycle': { const v = num(60, 120); if (v != null) s.cycle = Math.round(v); break; }
+        default: return;
+      }
+      clearTimeout(savedT);
+      if (!ok) { $('#about-saved').textContent = 'Check the highlighted field.'; return; }
+      save();
+      renderMe();
+      $('#pf-who').textContent = s.name ? s.name + (userEmail() ? ', ' + userEmail() : '') : userEmail() || 'Not signed in. Everything stays on this device.';
+      $('#about-saved').textContent = 'Saved';
+      savedT = setTimeout(() => { $('#about-saved').textContent = ''; }, 2500);
     });
+
     $('#feed-copy').addEventListener('click', async () => {
       const v = $('#feed-code').value;
       try { await navigator.clipboard.writeText(v); toast('Sync code copied.'); }
@@ -1134,27 +1834,70 @@
       await loadSyncCode(true);
       toast('New sync code made. Update it in your Shortcut.');
     });
+
+    $('#email-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const input = ev.target.email;
+      const v = input.value.trim();
+      const msg = $('#email-msg');
+      if (!EMAIL_RE.test(v)) { input.setAttribute('aria-invalid', 'true'); formMsg(msg, 'Enter an email address like name@example.com.'); input.focus(); return; }
+      if (v.toLowerCase() === userEmail().toLowerCase()) { input.setAttribute('aria-invalid', 'true'); formMsg(msg, 'That’s already your email.'); input.focus(); return; }
+      input.removeAttribute('aria-invalid');
+      try {
+        await busy($('button[type="submit"]', ev.target), 'Sending…', () => cloud.changeEmail(v));
+        formMsg(msg, 'Check ' + v + ' for a confirmation link. If your current address gets one too, open both. The change happens once you confirm.', true);
+        input.value = '';
+      } catch (e) { formMsg(msg, e.message); }
+    });
+    $('#password-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const input = ev.target.password;
+      const msg = $('#password-msg');
+      if (input.value.length < 8) { input.setAttribute('aria-invalid', 'true'); formMsg(msg, 'Use at least 8 characters.'); input.focus(); return; }
+      input.removeAttribute('aria-invalid');
+      try {
+        await busy($('button[type="submit"]', ev.target), 'Saving…', () => cloud.updatePassword(input.value));
+        formMsg(msg, 'Password changed.', true);
+        input.value = '';
+      } catch (e) { formMsg(msg, e.message); }
+    });
+    $('#pf-everywhere').addEventListener('click', async () => {
+      if (!window.confirm('Sign out on every device, this one included? Your nights stay on each device.')) return;
+      try {
+        await busy($('#pf-everywhere'), 'Signing out…', () => cloud.signOutEverywhere());
+        afterSignOut('Signed out on all your devices.');
+      } catch (e) { $('#pf-error').textContent = e.message; }
+    });
+
+    $('#del-confirm').addEventListener('input', (e) => { $('#del-account').disabled = e.target.value.trim() !== 'DELETE'; });
+    $('#del-account').addEventListener('click', async () => {
+      if ($('#del-confirm').value.trim() !== 'DELETE') return;
+      $('#del-error').textContent = '';
+      try {
+        await busy($('#del-account'), 'Deleting…', () => cloud.deleteAccount());
+        $('#del-confirm').value = '';
+        $('#del-account').disabled = true;
+        localStorage.removeItem(EMAIL_KEY);
+        afterSignOut('Your account is deleted. The nights on this device are still here.');
+        window.scrollTo(0, 0);
+      } catch (e) {
+        $('#del-error').textContent = e.message;
+      }
+    });
+
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && Date.now() - lastSync > 60000) sync();
     });
-    window.addEventListener('online', () => sync());
-  }
-
-  /** Back from an email link (confirm sign-up or reset password): take the session from the URL. */
-  async function takeAuthRedirect() {
-    const r = await cloud.takeRedirect(location.hash);
-    if (!r) return false;
-    history.replaceState(null, '', location.pathname + location.search + '#account');
-    if (r.error) toast('That link did not work: ' + r.error);
-    else if (r.type === 'recovery') resetMode = true;
-    else toast('Email confirmed. You are signed in.');
-    return true;
+    window.addEventListener('offline', () => { renderOffline(); renderMe(); });
+    window.addEventListener('online', () => { renderOffline(); sync(); });
   }
 
   /* ================= boot ================= */
 
   // Views are hidden only once the app is running, so a failed script leaves every view readable.
   document.documentElement.classList.add('js');
+  C.setClock(clk, hourLabel);
+  $$('.view h1').forEach((h) => h.setAttribute('tabindex', '-1'));
   bindTonight();
   bindDiary();
   bindWatch();
@@ -1162,12 +1905,15 @@
   bindCoach();
   bindWindDown();
   bindAccount();
+  bindMenu();
+  bindNightDialog();
   window.addEventListener('hashchange', route);
   // Another tab changed the data: reload it.
-  window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); takeBaseline(); renderCurrent(); } });
+  window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); takeBaseline(); renderMe(); renderCurrent(); } });
   takeBaseline();
-  renderAccountLink();
-  if (/access_token=|error_description=/.test(location.hash)) {
+  renderMe();
+  renderOffline();
+  if (/access_token=|error_description=|message=/.test(location.hash)) {
     takeAuthRedirect().then(() => { route(); sync(); });
   } else {
     route();

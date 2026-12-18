@@ -223,8 +223,19 @@
     for (let i = 1; i < asleepIv.length; i++) if (asleepIv[i][0] - asleepIv[i - 1][1] >= MIN) awakenings++;
     const by = (st) => Math.round(total(union(stages.filter((s) => s.stage === st).map((s) => [s.start, s.end]))) / MIN);
     const off = (stages.find((s) => s.start === onset) || samples[0]).off;
+    // Each stage period in order, for the night's hypnogram; overlaps are clipped and gaps between sleep count as awake.
+    const periods = [];
+    let edge = -Infinity;
+    for (const st of stages.filter((x) => ASLEEP[x.stage] || x.stage === 'awake').sort((a, b) => a.start - b.start)) {
+      const a = Math.max(st.start, edge, onset);
+      const b = Math.min(st.end, finalWake);
+      if (b <= a) continue;
+      if (edge > -Infinity && a > edge) periods.push([edge, a, 'awake']);
+      periods.push([a, b, st.stage]);
+      edge = b;
+    }
     return {
-      onset, finalWake, bed, outOfBed, asleep, awakenings, off,
+      onset, finalWake, bed, outOfBed, asleep, awakenings, off, periods,
       stages: { deep: by('deep'), rem: by('rem'), core: by('core'), asleep: by('asleep'), awake: Math.round((finalWake - onset - asleep) / MIN) },
       watch: fromWatch.length > 0,
     };
@@ -249,7 +260,29 @@
       notes: '',
       source: n.watch ? 'watch' : 'health',
       stages: n.stages,
+      hyp: hypnogram(date, n),
     };
+  }
+
+  const CODE = { deep: 'd', core: 'c', rem: 'r', awake: 'w', asleep: 's' };
+
+  /**
+   * The night's stage periods as [start, minutes, stage code], with start in
+   * minutes from 00:00 on the night's date (so 23:30 is 1410 and 02:00 the next
+   * morning is 1560). Neighbouring periods of the same stage are joined.
+   */
+  function hypnogram(date, n) {
+    const base = S.parseDate(date).getTime();
+    const out = [];
+    for (const [a, b, stage] of n.periods || []) {
+      const start = Math.round((a + n.off * MIN - base) / MIN);
+      const len = Math.round((b + n.off * MIN - base) / MIN) - start;
+      if (len <= 0) continue;
+      const last = out[out.length - 1];
+      if (last && last[2] === CODE[stage] && last[0] + last[1] === start) last[1] += len;
+      else out.push([start, len, CODE[stage]]);
+    }
+    return out;
   }
 
   /**

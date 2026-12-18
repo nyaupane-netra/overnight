@@ -103,3 +103,20 @@ revoke truncate, references, trigger on public.user_data, public.sync_tokens, pu
 grant select, insert, update, delete on public.user_data to authenticated;
 grant select on public.sync_tokens to authenticated;
 grant select, delete on public.watch_inbox to authenticated;
+
+-- Delete the signed-in person's account. Their data, sync code and inbox go with it (on delete cascade).
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in first';
+  end if;
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@100..125,300..700&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=4">
+  <link rel="stylesheet" href="css/app.css?v=5">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -20,7 +20,25 @@
   <header class="bar">
     <div class="bar-inner">
       <a class="wordmark" href="#tonight">Overnight</a>
-      <a class="account-link" href="#account" data-tab="account" id="account-link">Sign in</a>
+      <div class="me" id="me">
+        <button type="button" class="avatar" id="me-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="me-pop">
+          <span id="me-initials" aria-hidden="true"></span><span class="visually-hidden" id="me-label">Account menu</span>
+        </button>
+        <div class="me-pop" id="me-pop" hidden>
+          <div class="me-who">
+            <p class="me-name" id="me-name"></p>
+            <p class="muted" id="me-email"></p>
+            <p class="me-sync" id="me-sync"></p>
+          </div>
+          <div role="menu" aria-labelledby="me-btn" id="me-menu">
+            <button type="button" role="menuitem" tabindex="-1" data-me="sync">Sync now</button>
+            <button type="button" role="menuitem" tabindex="-1" data-me="profile">Profile</button>
+            <button type="button" role="menuitem" tabindex="-1" data-me="watch">Apple Watch</button>
+            <button type="button" role="menuitem" tabindex="-1" data-me="signin">Sign in or create account</button>
+            <button type="button" role="menuitem" tabindex="-1" data-me="signout">Sign out</button>
+          </div>
+        </div>
+      </div>
       <nav class="tabs" aria-label="Sections">
         <a href="#tonight" data-tab="tonight">Tonight</a>
         <a href="#diary" data-tab="diary">Diary</a>
@@ -31,6 +49,10 @@
     </div>
   </header>
 
+  <div class="offline" id="offline" role="status" hidden>
+    <p><strong>You’re offline.</strong> <span id="offline-more">Everything still works on this device.</span></p>
+  </div>
+
   <noscript><p class="noscript">Overnight runs in your browser and needs JavaScript turned on. Your data never leaves this device.</p></noscript>
 
   <main id="main" class="shell">
@@ -40,6 +62,31 @@
       <div class="view-head">
         <h1 id="tonight-h">Tonight</h1>
         <p class="lead muted" id="tonight-sub">Plan a bedtime around when you need to be up.</p>
+      </div>
+
+      <div class="panel morning" id="morning" hidden>
+        <p class="label" id="morning-when">Last night</p>
+        <p class="morning-line" id="morning-line"></p>
+        <fieldset class="quality">
+          <legend>How did it feel?</legend>
+          <div class="seg seg-5" id="morning-rate">
+            <button type="button" data-q="1">Very poorly</button>
+            <button type="button" data-q="2">Poorly</button>
+            <button type="button" data-q="3">Fair</button>
+            <button type="button" data-q="4">Well</button>
+            <button type="button" data-q="5">Very well</button>
+          </div>
+        </fieldset>
+        <div class="actions"><button type="button" class="link-btn" id="morning-skip">Not now</button></div>
+      </div>
+
+      <div class="panel window-panel" id="plan-chosen" hidden>
+        <div class="panel-head">
+          <p class="label">Tonight’s plan</p>
+          <button type="button" class="link-btn" id="plan-clear">Clear plan</button>
+        </div>
+        <p class="figure big"><span id="pc-bed">--:--</span> <span class="to">to</span> <span id="pc-wake">--:--</span></p>
+        <p class="countdown" id="pc-count"></p>
       </div>
 
       <div class="panel window-panel" id="window-tonight" hidden>
@@ -64,6 +111,7 @@
             <input type="number" id="plan-latency" min="0" max="120" step="5" value="15" inputmode="numeric">
           </label>
         </div>
+        <p class="muted" id="plan-tip">Tap a time to make it tonight’s plan.</p>
         <ol class="options" id="plan-options" aria-live="polite"></ol>
         <p class="note muted">Cycles are about 90 minutes on average but run from roughly 70 to 120, and they vary through the night. Treat the times as a guide; getting enough sleep matters more than where you wake in a cycle. Most adults need 7 hours or more.</p>
       </div>
@@ -82,7 +130,7 @@
           <span class="muted" id="watch-last"></span>
         </div>
         <p class="muted">Bring in the sleep your Apple Watch records in the Health app. Imported nights fill the times and sleep stages; add how well you slept yourself.</p>
-        <p class="muted">To have your iPhone send it every morning on its own, sign in and open <a href="#account">Account</a>.</p>
+        <p class="muted">To have your iPhone send it every morning on its own, sign in and open <a href="#profile">Profile</a>.</p>
         <div class="actions wrap">
           <label class="btn-secondary file-btn">Import Health export<input type="file" id="health-file" accept=".zip,.xml,application/zip,text/xml,application/xml"></label>
           <button type="button" class="btn-secondary" id="watch-paste">Paste from Shortcut</button>
@@ -159,29 +207,11 @@
           <p>No nights yet. Add last night above, or look around with a sample fortnight first.</p>
           <button type="button" class="btn-secondary" id="load-sample">Load a sample fortnight</button>
         </div>
-        <div class="table-wrap">
-          <table class="nights" id="diary-table">
-            <thead><tr><th scope="col">Night of</th><th scope="col">In bed</th><th scope="col" class="num">Asleep</th><th scope="col" class="num">Efficiency</th><th scope="col">Quality</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
+        <p class="muted note" id="nights-tip">Tap a night to see it in full.<span class="touch-only"> Swipe left on a night to edit or delete it.</span></p>
+        <div class="nights-head" aria-hidden="true"><span>Night of</span><span>In bed</span><span class="num">Asleep</span><span class="num">Efficiency</span><span>Quality</span><span></span></div>
+        <ul class="night-list" id="night-list"></ul>
+        <p class="muted note">Settings, exports and backups are in <a href="#profile">Profile</a>.</p>
       </div>
-
-      <details class="panel settings" id="settings">
-        <summary><h2>Settings and your data</h2></summary>
-        <div class="grid-4">
-          <label class="field"><span>Nightly sleep goal (hours)</span><input type="number" id="set-target" min="4" max="12" step="0.25"></label>
-          <label class="field"><span>Work days per week</span><input type="number" id="set-workdays" min="0" max="7" step="1"></label>
-          <label class="field"><span>Sleep cycle length (minutes)</span><input type="number" id="set-cycle" min="60" max="120" step="5"></label>
-        </div>
-        <p class="muted">Everything is kept in this browser only. Nothing is sent anywhere. Export a copy if you change devices.</p>
-        <div class="actions wrap">
-          <button type="button" class="btn-secondary" id="export-csv">Export CSV</button>
-          <button type="button" class="btn-secondary" id="export-json">Export backup</button>
-          <label class="btn-secondary file-btn">Import CSV or backup<input type="file" id="import-file" accept=".csv,.json,text/csv,application/json"></label>
-          <button type="button" class="btn-danger" id="clear-all">Delete all data</button>
-        </div>
-      </details>
     </section>
 
     <!-- ===================== Insights ===================== -->
@@ -202,6 +232,7 @@
 
       <div id="insights-body">
         <dl class="stats" id="stats"></dl>
+        <p class="muted note">Each figure compares with the same number of nights before. Tap a night in a chart to see it in full.</p>
 
         <div class="panel">
           <div class="panel-head">
@@ -228,6 +259,16 @@
 
         <div class="panel" id="stages-panel" hidden>
           <div class="panel-head"><h2>Sleep stages</h2><span class="muted" id="stages-count"></span></div>
+          <div class="hyp-head">
+            <p id="hyp-title" class="hyp-title"></p>
+            <div class="actions">
+              <button type="button" class="btn-secondary small" id="hyp-prev">Earlier night</button>
+              <button type="button" class="btn-secondary small" id="hyp-next">Later night</button>
+            </div>
+          </div>
+          <div class="chart" id="chart-hyp"></div>
+          <p class="muted note" id="hyp-none" hidden>Nights imported before this update have stage totals only. Send the last two nights again from your Shortcut, or import a Health export, to see them here.</p>
+          <h3 class="sub">Average over the range</h3>
           <div class="stage-list" id="stages"></div>
           <p class="note muted">Estimated by Apple Watch from movement and heart rate. Stage estimates from the wrist are approximate: watch the trend, not single nights. Percentages are of time asleep.</p>
         </div>
@@ -291,6 +332,7 @@
 
         <div class="panel">
           <div class="panel-head"><h2>Weekly check-in</h2><span class="muted" id="ci-when"></span></div>
+          <div class="week" id="ci-week"></div>
           <div id="checkin"></div>
         </div>
 
@@ -369,11 +411,11 @@
         <ul class="routine" id="routine"></ul>
       </div>
     </section>
-    <!-- ===================== Account ===================== -->
+    <!-- ===================== Sign in ===================== -->
     <section id="account" class="view" aria-labelledby="account-h">
       <div class="view-head">
-        <h1 id="account-h">Account</h1>
-        <p class="lead muted">An account keeps your diary in sync across your devices and lets your iPhone send Apple Watch sleep here on its own.</p>
+        <h1 id="account-h">Sign in</h1>
+        <p class="lead muted">An account keeps your diary in sync across your devices and lets your iPhone send Apple Watch sleep here on its own. Overnight works without one.</p>
       </div>
 
       <div class="panel" id="acct-off" hidden>
@@ -387,44 +429,117 @@
           <button type="button" role="radio" aria-checked="false" data-auth="signup">Create account</button>
         </div>
         <form id="auth-form" class="auth-form" novalidate>
-          <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" inputmode="email" required></label>
-          <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" minlength="8" required></label>
-          <p class="muted hint" id="auth-hint" hidden>At least 8 characters. Your nights already on this device move into the new account.</p>
+          <div class="field">
+            <label for="auth-email">Email</label>
+            <input type="email" id="auth-email" name="email" autocomplete="email" inputmode="email" required aria-describedby="auth-email-err">
+            <p class="field-error" id="auth-email-err"></p>
+          </div>
+          <div class="field" id="auth-pw-field">
+            <label for="auth-password">Password</label>
+            <div class="pw-wrap">
+              <input type="password" id="auth-password" name="password" autocomplete="current-password" minlength="8" required aria-describedby="auth-caps auth-pw-err">
+              <button type="button" class="pw-toggle" aria-controls="auth-password">Show</button>
+            </div>
+            <p class="caps" id="auth-caps" hidden>Caps Lock is on.</p>
+            <p class="field-error" id="auth-pw-err"></p>
+          </div>
+          <ul class="checks" id="auth-checks" aria-label="Before you continue">
+            <li data-check="email">A valid email address</li>
+            <li data-check="length">At least 8 characters</li>
+          </ul>
+          <p class="muted hint" id="auth-hint" hidden>Your nights already on this device move into the new account.</p>
           <p class="error" id="auth-error" role="alert"></p>
           <p class="ok" id="auth-ok" role="status"></p>
           <div class="actions">
             <button type="submit" class="btn" id="auth-submit">Sign in</button>
             <button type="button" class="link-btn" id="auth-forgot">Forgot password?</button>
           </div>
+          <p class="alt"><button type="button" class="link-btn" id="auth-link-mode">Email me a sign-in link instead</button></p>
         </form>
       </div>
 
-      <div class="panel" id="acct-reset" hidden>
+      <div class="panel auth" id="acct-sent" hidden>
+        <h2>Check your email</h2>
+        <p id="sent-text">We sent a link to <strong id="sent-email"></strong>.</p>
+        <p class="muted" id="sent-more">Open it on this device to finish. It can take a minute to arrive; check spam too.</p>
+        <div class="actions">
+          <button type="button" class="btn-secondary" id="sent-resend">Resend email</button>
+          <button type="button" class="link-btn" id="sent-wrong">Wrong email?</button>
+        </div>
+        <p class="muted" id="sent-status" role="status"></p>
+      </div>
+
+      <div class="panel auth" id="acct-reset" hidden>
         <h2>Choose a new password</h2>
         <form id="reset-form" class="auth-form" novalidate>
-          <label class="field"><span>New password</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+          <div class="field">
+            <label for="reset-password">New password</label>
+            <div class="pw-wrap">
+              <input type="password" id="reset-password" name="password" autocomplete="new-password" minlength="8" required aria-describedby="reset-error">
+              <button type="button" class="pw-toggle" aria-controls="reset-password">Show</button>
+            </div>
+          </div>
           <p class="error" id="reset-error" role="alert"></p>
           <div class="actions"><button type="submit" class="btn">Save password</button></div>
         </form>
       </div>
+    </section>
 
-      <div id="acct-in" hidden>
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Signed in</h2>
-            <span class="muted" id="acct-sync"></span>
-          </div>
-          <p id="acct-email"></p>
-          <p class="error" id="acct-error" role="alert"></p>
-          <div class="actions">
-            <button type="button" class="btn-secondary" id="acct-sync-now">Sync now</button>
-            <button type="button" class="btn-secondary" id="acct-signout">Sign out</button>
-          </div>
+    <!-- ===================== Profile ===================== -->
+    <section id="profile" class="view" aria-labelledby="profile-h">
+      <div class="view-head profile-head">
+        <span class="avatar avatar-lg" id="pf-initials" aria-hidden="true"></span>
+        <div>
+          <h1 id="profile-h">Profile</h1>
+          <p class="lead muted" id="pf-who"></p>
         </div>
+      </div>
 
-        <div class="panel">
-          <div class="panel-head"><h2>Automatic Apple Watch feed</h2><span class="muted" id="feed-waiting"></span></div>
-          <p class="muted">An iPhone Shortcut reads last night’s sleep from Health and sends it to your account each morning. It shows up here, and in the diary, the next time Overnight opens.</p>
+      <div class="panel">
+        <div class="panel-head"><h2>Account</h2><span class="muted" id="pf-sync"></span></div>
+        <p id="pf-account-text"></p>
+        <p class="error" id="pf-error" role="alert"></p>
+        <div class="actions">
+          <button type="button" class="btn-secondary" id="pf-sync-now">Sync now</button>
+          <a class="btn" href="#account" id="pf-signin">Sign in or create account</a>
+          <button type="button" class="btn-secondary" id="pf-signout">Sign out</button>
+        </div>
+      </div>
+
+      <form class="panel" id="about-form" novalidate>
+        <div class="panel-head"><h2>About you</h2><span class="muted" id="about-saved" role="status"></span></div>
+        <div class="grid-about">
+          <label class="field"><span>Name</span><input type="text" name="name" maxlength="60" autocomplete="name"></label>
+          <fieldset>
+            <legend>Age group</legend>
+            <div class="seg">
+              <label><input type="radio" name="age" value="adult"><span>Under 65</span></label>
+              <label><input type="radio" name="age" value="older"><span>65 or older</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Clock</legend>
+            <div class="seg">
+              <label><input type="radio" name="clock" value="24"><span>24-hour</span></label>
+              <label><input type="radio" name="clock" value="12"><span>12-hour</span></label>
+            </div>
+          </fieldset>
+          <label class="field"><span>Sleep goal (hours)</span><input type="number" name="target" min="4" max="12" step="0.25"></label>
+          <label class="field"><span>Usual wake time</span><input type="time" name="wake"></label>
+          <label class="field"><span>Work days per week</span><input type="number" name="workdays" min="0" max="7" step="1"></label>
+          <label class="field"><span>Sleep cycle length (minutes)</span><input type="number" name="cycle" min="60" max="120" step="5"></label>
+        </div>
+        <p class="muted note">The coach uses your age group for its targets: people 65 and older get gentler ones. Your wake time sets Tonight’s planner and the coach’s rise time. When you’re signed in, these follow you to every device.</p>
+      </form>
+
+      <div class="panel" id="pf-watch">
+        <div class="panel-head"><h2 id="pf-watch-h" tabindex="-1">Apple Watch</h2><span class="muted" id="feed-waiting"></span></div>
+        <dl class="facts">
+          <div><dt>Last night arrived</dt><dd id="pw-last">-</dd></div>
+          <div><dt>Nights from your Watch this week</dt><dd id="pw-week">-</dd></div>
+        </dl>
+        <p class="muted" id="pw-out">Sign in to have your iPhone send each night here on its own. You can still import in the <a href="#diary">Diary</a>.</p>
+        <div id="pw-feed" class="stack">
           <div class="code-row">
             <label class="field"><span>Your sync code</span><input type="text" id="feed-code" readonly value="" aria-describedby="feed-code-note"></label>
             <button type="button" class="btn-secondary" id="feed-copy">Copy</button>
@@ -448,6 +563,53 @@
           </details>
         </div>
       </div>
+
+      <div class="panel" id="pf-security">
+        <h2>Security</h2>
+        <form class="inline-form" id="email-form" novalidate>
+          <div class="field">
+            <label for="new-email">Change email</label>
+            <input type="email" id="new-email" name="email" autocomplete="email" inputmode="email" aria-describedby="email-msg">
+          </div>
+          <button type="submit" class="btn-secondary">Send confirmation</button>
+          <p class="form-msg" id="email-msg" role="status"></p>
+        </form>
+        <form class="inline-form" id="password-form" novalidate>
+          <div class="field">
+            <label for="new-password">New password</label>
+            <div class="pw-wrap">
+              <input type="password" id="new-password" name="password" autocomplete="new-password" minlength="8" aria-describedby="password-msg">
+              <button type="button" class="pw-toggle" aria-controls="new-password">Show</button>
+            </div>
+          </div>
+          <button type="submit" class="btn-secondary">Change password</button>
+          <p class="form-msg" id="password-msg" role="status"></p>
+        </form>
+        <div class="actions">
+          <button type="button" class="btn-secondary" id="pf-everywhere">Sign out on all devices</button>
+        </div>
+      </div>
+
+      <div class="panel" id="pf-data">
+        <h2>Your data</h2>
+        <p class="muted" id="pf-data-text">Everything is kept in this browser. Export a copy if you change devices.</p>
+        <div class="actions wrap">
+          <button type="button" class="btn-secondary" id="export-csv">Export CSV</button>
+          <button type="button" class="btn-secondary" id="export-json">Export backup</button>
+          <label class="btn-secondary file-btn">Import CSV or backup<input type="file" id="import-file" accept=".csv,.json,text/csv,application/json"></label>
+          <button type="button" class="btn-danger" id="clear-all">Delete all data</button>
+        </div>
+      </div>
+
+      <div class="panel danger-zone" id="pf-delete">
+        <h2>Delete account</h2>
+        <p class="muted">This deletes your account, your synced diary, your sync code and any sleep waiting from your Watch. It can’t be undone. Nights on this device stay until you delete them above.</p>
+        <div class="code-row">
+          <label class="field"><span>Type DELETE to confirm</span><input type="text" id="del-confirm" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+          <button type="button" class="btn-danger" id="del-account" disabled>Delete my account</button>
+        </div>
+        <p class="error" id="del-error" role="alert"></p>
+      </div>
     </section>
   </main>
 
@@ -457,16 +619,28 @@
   </div>
   <div class="tip" id="tip" role="tooltip" hidden></div>
 
+  <dialog class="sheet" id="night-dialog" aria-labelledby="nd-title">
+    <div class="sheet-head">
+      <h2 id="nd-title">Night</h2>
+      <button type="button" class="link-btn" id="nd-close">Close</button>
+    </div>
+    <div class="sheet-body" id="nd-body"></div>
+    <div class="actions">
+      <button type="button" class="btn-secondary" id="nd-edit">Edit</button>
+      <button type="button" class="btn-danger" id="nd-delete">Delete</button>
+    </div>
+  </dialog>
+
   <footer class="foot">
     <p class="muted">Overnight keeps everything on this device. It is not a medical device. If poor sleep lasts more than three months or affects your days, talk to a doctor.</p>
   </footer>
 
-  <script src="js/config.js?v=4"></script>
-  <script src="js/sleep.js?v=4"></script>
-  <script src="js/health.js?v=4"></script>
-  <script src="js/charts.js?v=4"></script>
-  <script src="js/sound.js?v=4"></script>
-  <script src="js/cloud.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/config.js?v=5"></script>
+  <script src="js/sleep.js?v=5"></script>
+  <script src="js/health.js?v=5"></script>
+  <script src="js/charts.js?v=5"></script>
+  <script src="js/sound.js?v=5"></script>
+  <script src="js/cloud.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

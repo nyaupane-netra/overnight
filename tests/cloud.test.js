@@ -160,3 +160,41 @@ test('not configured', () => {
   assert.equal(c.configured, false);
   assert.equal(c.signedIn, false);
 });
+
+test('email links, email change, sign out everywhere and account deletion', async () => {
+  const f = fakeFetch([
+    ['/auth/v1/resend', { status: 200, body: {} }],
+    ['/auth/v1/otp', { status: 200, body: {} }],
+    ['/auth/v1/user', { status: 200, body: { id: 'u1', email: 'a@b.co', new_email: 'n@b.co' } }],
+    ['/auth/v1/logout?scope=global', { status: 204 }],
+    ['/rest/v1/rpc/delete_my_account', { status: 204 }],
+  ]);
+  const store = memoryStorage();
+  store.setItem('overnight.session', JSON.stringify({ access_token: 'AT', refresh_token: 'RT', expires_at: Date.now() + 3600e3, user: { id: 'u1', email: 'a@b.co' } }));
+  const c = C.createClient({ url: 'https://x.supabase.co', key: 'KEY', storage: store, fetch: f });
+  await c.resendSignup('a@b.co');
+  assert.deepEqual(f.calls[0].body, { type: 'signup', email: 'a@b.co' });
+  await c.sendSignInLink('a@b.co');
+  assert.deepEqual(f.calls[1].body, { email: 'a@b.co', create_user: false });
+  assert.ok(f.calls[1].url.indexOf('/auth/v1/otp?redirect_to=') !== -1);
+  await c.changeEmail('n@b.co');
+  assert.equal(f.calls[2].method, 'PUT');
+  assert.deepEqual(f.calls[2].body, { email: 'n@b.co' });
+  assert.equal(f.calls[2].headers.Authorization, 'Bearer AT');
+  await c.signOutEverywhere();
+  assert.equal(f.calls[3].headers.Authorization, 'Bearer AT');
+  assert.equal(c.signedIn, false);
+
+  store.setItem('overnight.session', JSON.stringify({ access_token: 'AT', refresh_token: 'RT', expires_at: Date.now() + 3600e3, user: { id: 'u1' } }));
+  const c2 = C.createClient({ url: 'https://x.supabase.co', key: 'KEY', storage: store, fetch: f });
+  await c2.deleteAccount();
+  assert.equal(f.calls[4].method, 'POST');
+  assert.equal(c2.signedIn, false);
+  assert.equal(store.getItem('overnight.session'), null);
+});
+
+test('email errors read plainly', () => {
+  assert.match(C.friendly('Signups not allowed for otp', 422), /no account with that email/);
+  assert.match(C.friendly('email rate limit exceeded', 429), /an hour/);
+  assert.match(C.friendly('New password should be different from the old password.', 422), /different from your current/);
+});
