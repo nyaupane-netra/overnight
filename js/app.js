@@ -1005,9 +1005,13 @@
   }
 
   function renderInsightsTable(inRange) {
+    // data-label names each figure when a phone stacks the row (the header row is hidden there)
+    const cell = (label, v, num) => '<td' + (num ? ' class="num"' : '') + ' data-label="' + label + '">' + v + '</td>';
     const rows = inRange.slice().reverse().map((n) =>
-      '<tr><td><button type="button" class="link-btn" data-open="' + n.date + '">' + shortDate(n.date) + '</button>' + (n.free ? ' <span class="tag">free</span>' : '') + '</td><td>' + clk(n.bed) + '</td><td>' + clk(n.onset) + '</td><td>' + clk(n.finalWake) + '</td>' +
-      '<td class="num">' + S.formatDuration(n.tib) + '</td><td class="num">' + S.formatDuration(n.tst) + '</td><td class="num">' + n.se.toFixed(0) + '%</td><td class="num">' + n.sol + 'm</td><td class="num">' + n.waso + 'm</td></tr>').join('');
+      '<tr><td class="night"><button type="button" class="link-btn" data-open="' + n.date + '">' + shortDate(n.date) + '</button>' + (n.free ? ' <span class="tag">free</span>' : '') + '</td>' +
+      cell('Into bed', clk(n.bed)) + cell('Asleep at', clk(n.onset)) + cell('Woke', clk(n.finalWake)) +
+      cell('In bed', S.formatDuration(n.tib), true) + cell('Asleep', S.formatDuration(n.tst), true) + cell('Efficiency', n.se.toFixed(0) + '%', true) +
+      cell('To sleep', n.sol + 'm', true) + cell('Awake', n.waso + 'm', true) + '</tr>').join('');
     $('#insights-table').innerHTML = '<thead><tr><th scope="col">Night of</th><th scope="col">Into bed</th><th scope="col">Asleep at</th><th scope="col">Woke</th><th scope="col" class="num">In bed</th><th scope="col" class="num">Asleep</th><th scope="col" class="num">Efficiency</th><th scope="col" class="num">To sleep</th><th scope="col" class="num">Awake</th></tr></thead><tbody>' + rows + '</tbody>';
   }
 

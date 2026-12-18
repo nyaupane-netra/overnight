@@ -237,7 +237,7 @@ table.nights td.row-actions { text-align: right; }
 .routine input:checked + span { color: var(--color-muted); }
 
 /* ---------- toast ---------- */
-.toast { position: fixed; left: 50%; bottom: calc(var(--space-lg) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: var(--z-toast); background: var(--color-ink); color: var(--color-paper); padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md); display: flex; align-items: center; gap: var(--space-md); box-shadow: var(--shadow-card); min-height: 48px; max-width: calc(100% - 2 * var(--space-md)); }
+.toast { width: max-content; position: fixed; left: 50%; bottom: calc(var(--space-lg) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: var(--z-toast); background: var(--color-ink); color: var(--color-paper); padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md); display: flex; align-items: center; gap: var(--space-md); box-shadow: var(--shadow-card); min-height: 48px; max-width: calc(100% - 2 * var(--space-md)); }
 .toast-btn { background: transparent; border: 1px solid color-mix(in oklab, var(--color-paper) 30%, transparent); color: var(--color-paper); min-height: 36px; padding: 0 var(--space-md); font-weight: 500; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
 .toast-btn:hover { background: color-mix(in oklab, var(--color-paper) 10%, transparent); }
 .toast-btn:focus-visible { outline: 2px solid var(--color-accent-2); outline-offset: 2px; }
@@ -480,3 +480,20 @@ h3.sub { font-size: var(--text-md); font-weight: 500; }
 .profile-id p { overflow-wrap: anywhere; font-size: var(--text-sm); }
 .profile-actions { display: grid; gap: var(--space-xs); }
 .profile-actions .actions:empty { display: none; }
+
+/* ---------- a table that never widens its panel ---------- */
+.panel > * { min-width: 0; }
+.table-wrap { max-width: 100%; }
+
+/* ---------- Insights table on a phone: each night a small block ---------- */
+@media (max-width: 48rem) {
+  #insights-table, #insights-table tbody { display: block; }
+  #insights-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #insights-table tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-xs) var(--space-sm); padding-block: var(--space-sm); border-bottom: 1px solid var(--color-rule); }
+  #insights-table tr:hover td { background: none; }
+  #insights-table td { display: grid; gap: var(--space-3xs); padding: 0; border: 0; white-space: normal; text-align: left; }
+  #insights-table td::before { content: attr(data-label); font-size: var(--text-xs); color: var(--color-muted); }
+  #insights-table td.night { grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--space-xs); }
+  #insights-table td.night::before { content: none; }
+  #insights-table td.night .link-btn { padding-inline: 0; font-size: var(--text-md); color: var(--color-ink); }
+}
