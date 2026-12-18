@@ -95,10 +95,11 @@ $$;
 revoke execute on function public.rotate_sync_token() from public, anon, authenticated;
 grant execute on function public.rotate_sync_token() to authenticated;
 revoke execute on function public.ingest_sleep(text, text) from public, anon, authenticated;
-grant execute on function public.ingest_sleep(text, text) to anon, authenticated;
+grant execute on function public.ingest_sleep(text, text) to anon; -- the Shortcut calls it with only the public key
 
 -- Table access: signed-in people only (row level security above limits them to their own rows).
 revoke all on public.user_data, public.sync_tokens, public.watch_inbox from anon;
+revoke truncate, references, trigger on public.user_data, public.sync_tokens, public.watch_inbox from authenticated;
 grant select, insert, update, delete on public.user_data to authenticated;
 grant select on public.sync_tokens to authenticated;
 grant select, delete on public.watch_inbox to authenticated;

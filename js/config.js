@@ -6,6 +6,6 @@
  * to be public: row level security keeps every person's data to themselves.
  */
 window.OVERNIGHT_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: '',
+  supabaseUrl: 'https://dafjhjpiglgritthtbtc.supabase.co',
+  supabaseKey: 'sb_publishable_8KGdecP4o3KCdMGwGUY8xQ_YzGKGxnH',
 };
