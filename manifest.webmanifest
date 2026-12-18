@@ -1,0 +1,15 @@
+{
+  "name": "Overnight",
+  "short_name": "Overnight",
+  "description": "A private, offline sleep coach: diary, CBT-I sleep window, insights and wind-down.",
+  "start_url": "./#tonight",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#060d24",
+  "theme_color": "#060d24",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

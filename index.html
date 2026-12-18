@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Overnight</title>
+  <meta name="description" content="A private, offline sleep coach: a sleep diary, a CBT-I sleep window, sleep timing insights and a wind-down routine.">
+  <meta name="theme-color" content="#060d24">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@100..125,300..700&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="bar">
+    <div class="bar-inner">
+      <a class="wordmark" href="#tonight">Overnight</a>
+      <nav class="tabs" aria-label="Sections">
+        <a href="#tonight" data-tab="tonight">Tonight</a>
+        <a href="#diary" data-tab="diary">Diary</a>
+        <a href="#insights" data-tab="insights">Insights</a>
+        <a href="#coach" data-tab="coach">Coach</a>
+        <a href="#wind-down" data-tab="wind-down">Wind down</a>
+      </nav>
+    </div>
+  </header>
+
+  <noscript><p class="noscript">Overnight runs in your browser and needs JavaScript turned on. Your data never leaves this device.</p></noscript>
+
+  <main id="main" class="shell">
+
+    <!-- ===================== Tonight ===================== -->
+    <section id="tonight" class="view" aria-labelledby="tonight-h">
+      <div class="view-head">
+        <h1 id="tonight-h">Tonight</h1>
+        <p class="lead muted" id="tonight-sub">Plan a bedtime around when you need to be up.</p>
+      </div>
+
+      <div class="panel window-panel" id="window-tonight" hidden>
+        <p class="label">Your sleep window tonight</p>
+        <p class="figure big"><span id="wt-bed">--:--</span> <span class="to">to</span> <span id="wt-wake">--:--</span></p>
+        <p class="muted" id="wt-note"></p>
+      </div>
+
+      <div class="panel">
+        <div class="seg" role="radiogroup" aria-label="Plan from">
+          <button type="button" role="radio" aria-checked="true" data-plan="wake">I need to wake at</button>
+          <button type="button" role="radio" aria-checked="false" data-plan="bed">I’m going to bed at</button>
+        </div>
+        <div class="plan-row">
+          <label class="field">
+            <span id="plan-label">Wake time</span>
+            <input type="time" id="plan-time" value="07:00" required>
+          </label>
+          <button type="button" class="btn-secondary" id="plan-now" hidden>Now</button>
+          <label class="field narrow">
+            <span>Minutes to fall asleep</span>
+            <input type="number" id="plan-latency" min="0" max="120" step="5" value="15" inputmode="numeric">
+          </label>
+        </div>
+        <ol class="options" id="plan-options" aria-live="polite"></ol>
+        <p class="note muted">Cycles are about 90 minutes on average but run from roughly 70 to 120, and they vary through the night. Treat the times as a guide; getting enough sleep matters more than where you wake in a cycle. Most adults need 7 hours or more.</p>
+      </div>
+    </section>
+
+    <!-- ===================== Diary ===================== -->
+    <section id="diary" class="view" aria-labelledby="diary-h">
+      <div class="view-head">
+        <h1 id="diary-h">Sleep diary</h1>
+        <p class="lead muted">Fill it in each morning, from memory. Rough guesses are fine; don’t watch the clock at night.</p>
+      </div>
+
+      <div class="panel" id="watch-panel">
+        <div class="panel-head">
+          <h2>Apple Watch</h2>
+          <span class="muted" id="watch-last"></span>
+        </div>
+        <p class="muted">Bring in the sleep your Apple Watch records in the Health app. Imported nights fill the times and sleep stages; add how well you slept yourself.</p>
+        <div class="actions wrap">
+          <label class="btn-secondary file-btn">Import Health export<input type="file" id="health-file" accept=".zip,.xml,application/zip,text/xml,application/xml"></label>
+          <button type="button" class="btn-secondary" id="watch-paste">Paste from Shortcut</button>
+        </div>
+        <label class="check"><input type="checkbox" id="watch-replace"> <span>Also replace nights I typed in myself</span></label>
+        <p class="muted" id="watch-status" aria-live="polite"></p>
+        <details class="howto">
+          <summary><h3>How to set it up</h3></summary>
+          <div class="howto-body">
+            <p><strong>All your past nights, once.</strong> On your iPhone open Health, tap your picture, then Export All Health Data. Save export.zip to Files, then choose it with Import Health export. Large exports take a minute; nothing is uploaded.</p>
+            <p><strong>Every morning, with a Shortcut.</strong> In the Shortcuts app make a new shortcut:</p>
+            <ol class="steps">
+              <li>Find Health Samples where Type is Sleep, Start Date is in the last 2 days.</li>
+              <li>Repeat with Each, and inside it a Text action: Start Date | End Date | Value | Source. Set both dates to the ISO 8601 format with time.</li>
+              <li>After the repeat, Combine Text with new lines, then Copy to Clipboard.</li>
+              <li>Optionally Open URLs with this app’s address.</li>
+            </ol>
+            <p>Run it from an Automation such as When I wake up, then tap Paste from Shortcut here. Each line should look like <code>2026-12-17T23:05:00-08:00 | 2026-12-18T02:00:00-08:00 | Core | Apple Watch</code>.</p>
+            <label class="field"><span>Or paste the lines here</span><textarea id="watch-text" rows="4" spellcheck="false" placeholder="One sleep sample per line"></textarea></label>
+            <div class="actions"><button type="button" class="btn-secondary" id="watch-text-import">Import these lines</button></div>
+          </div>
+        </details>
+      </div>
+
+      <form class="panel diary-form" id="diary-form" novalidate>
+        <div class="form-head">
+          <h2 id="form-title">Last night</h2>
+          <label class="field date-field">
+            <span>Night of</span>
+            <input type="date" name="date" required>
+          </label>
+        </div>
+
+        <div class="grid-4">
+          <label class="field"><span>Got into bed</span><input type="time" name="bed" required></label>
+          <label class="field"><span>Started trying to sleep</span><input type="time" name="lightsOut" required></label>
+          <label class="field"><span>Final waking</span><input type="time" name="finalWake" required></label>
+          <label class="field"><span>Got out of bed</span><input type="time" name="outOfBed" required></label>
+          <label class="field"><span>Minutes to fall asleep</span><input type="number" name="sol" min="0" step="5" inputmode="numeric" placeholder="15"></label>
+          <label class="field"><span>Times you woke up</span><input type="number" name="awakenings" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+          <label class="field"><span>Minutes awake in the night</span><input type="number" name="waso" min="0" step="5" inputmode="numeric" placeholder="0"></label>
+          <label class="field"><span>Minutes napping yesterday</span><input type="number" name="nap" min="0" step="5" inputmode="numeric" placeholder="0"></label>
+        </div>
+
+        <fieldset class="quality">
+          <legend>How well did you sleep?</legend>
+          <div class="seg seg-5">
+            <label><input type="radio" name="quality" value="1"><span>Very poorly</span></label>
+            <label><input type="radio" name="quality" value="2"><span>Poorly</span></label>
+            <label><input type="radio" name="quality" value="3"><span>Fair</span></label>
+            <label><input type="radio" name="quality" value="4"><span>Well</span></label>
+            <label><input type="radio" name="quality" value="5"><span>Very well</span></label>
+          </div>
+        </fieldset>
+
+        <label class="check"><input type="checkbox" name="free"> <span>The next day was free: no alarm, no early start</span></label>
+        <label class="field"><span>Notes</span><input type="text" name="notes" maxlength="200" placeholder="Caffeine, alcohol, stress, anything unusual"></label>
+
+        <div class="preview" id="diary-preview" aria-live="polite"></div>
+        <p class="error" id="diary-errors" role="alert"></p>
+
+        <div class="actions">
+          <button type="submit" class="btn">Save night</button>
+          <button type="button" class="btn-secondary" id="diary-cancel" hidden>Cancel edit</button>
+        </div>
+      </form>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Nights</h2>
+          <span class="muted" id="diary-count"></span>
+        </div>
+        <div id="diary-empty" class="empty" hidden>
+          <p>No nights yet. Add last night above, or look around with a sample fortnight first.</p>
+          <button type="button" class="btn-secondary" id="load-sample">Load a sample fortnight</button>
+        </div>
+        <div class="table-wrap">
+          <table class="nights" id="diary-table">
+            <thead><tr><th scope="col">Night of</th><th scope="col">In bed</th><th scope="col" class="num">Asleep</th><th scope="col" class="num">Efficiency</th><th scope="col">Quality</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <details class="panel settings" id="settings">
+        <summary><h2>Settings and your data</h2></summary>
+        <div class="grid-4">
+          <label class="field"><span>Nightly sleep goal (hours)</span><input type="number" id="set-target" min="4" max="12" step="0.25"></label>
+          <label class="field"><span>Work days per week</span><input type="number" id="set-workdays" min="0" max="7" step="1"></label>
+          <label class="field"><span>Sleep cycle length (minutes)</span><input type="number" id="set-cycle" min="60" max="120" step="5"></label>
+        </div>
+        <p class="muted">Everything is kept in this browser only. Nothing is sent anywhere. Export a copy if you change devices.</p>
+        <div class="actions wrap">
+          <button type="button" class="btn-secondary" id="export-csv">Export CSV</button>
+          <button type="button" class="btn-secondary" id="export-json">Export backup</button>
+          <label class="btn-secondary file-btn">Import CSV or backup<input type="file" id="import-file" accept=".csv,.json,text/csv,application/json"></label>
+          <button type="button" class="btn-danger" id="clear-all">Delete all data</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- ===================== Insights ===================== -->
+    <section id="insights" class="view" aria-labelledby="insights-h">
+      <div class="view-head row">
+        <h1 id="insights-h">Insights</h1>
+        <div class="seg" role="radiogroup" aria-label="Range">
+          <button type="button" role="radio" aria-checked="false" data-range="7">7 nights</button>
+          <button type="button" role="radio" aria-checked="true" data-range="14">14 nights</button>
+          <button type="button" role="radio" aria-checked="false" data-range="30">30 nights</button>
+        </div>
+      </div>
+
+      <div id="insights-empty" class="panel empty" hidden>
+        <p>Insights appear once the diary has a few nights in this range.</p>
+        <a class="btn-secondary" href="#diary">Open the diary</a>
+      </div>
+
+      <div id="insights-body">
+        <dl class="stats" id="stats"></dl>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>When you slept</h2>
+            <ul class="legend" aria-label="Legend">
+              <li><span class="key key-bed"></span>In bed</li>
+              <li><span class="key key-sleep"></span>Asleep, work night</li>
+              <li><span class="key key-free"></span>Asleep, free night</li>
+            </ul>
+          </div>
+          <div class="chart" id="chart-timeline"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head"><h2>Hours asleep</h2><span class="muted" id="tst-goal"></span></div>
+            <div class="chart" id="chart-tst"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Sleep efficiency</h2><span class="muted">time asleep out of time in bed</span></div>
+            <div class="chart" id="chart-se"></div>
+          </div>
+        </div>
+
+        <div class="panel" id="stages-panel" hidden>
+          <div class="panel-head"><h2>Sleep stages</h2><span class="muted" id="stages-count"></span></div>
+          <div class="stage-list" id="stages"></div>
+          <p class="note muted">Estimated by Apple Watch from movement and heart rate. Stage estimates from the wrist are approximate: watch the trend, not single nights. Percentages are of time asleep.</p>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <h2>Regularity</h2>
+            <div id="regularity"></div>
+          </div>
+          <div class="panel">
+            <h2>Body clock</h2>
+            <div id="chrono"></div>
+          </div>
+        </div>
+
+        <details class="panel">
+          <summary><h2>Table view</h2></summary>
+          <div class="table-wrap"><table class="nights" id="insights-table"></table></div>
+        </details>
+      </div>
+    </section>
+
+    <!-- ===================== Coach ===================== -->
+    <section id="coach" class="view" aria-labelledby="coach-h">
+      <div class="view-head">
+        <h1 id="coach-h">Sleep window coach</h1>
+        <p class="lead muted">Sleep restriction from CBT-I, the first-line treatment for chronic insomnia. You spend less time in bed for a while so the time you do spend is solid sleep, then widen it week by week.</p>
+      </div>
+
+      <div class="panel caution">
+        <h2>Check with a clinician first if</h2>
+        <ul class="plain">
+          <li>you have bipolar disorder, epilepsy or seizures, or a parasomnia such as sleepwalking</li>
+          <li>you may have sleep apnea (loud snoring, gasping, very sleepy by day) or restless legs</li>
+          <li>you drive, operate machinery or do safety-critical work</li>
+          <li>you are pregnant, or your sleep trouble comes from pain or another illness</li>
+        </ul>
+        <p class="muted">Expect to feel sleepier for the first week or two. Do not drive when drowsy. This app is a self-help tool, not medical care.</p>
+      </div>
+
+      <div id="coach-setup" class="panel">
+        <h2>Step 1: a baseline week</h2>
+        <div id="coach-baseline"></div>
+        <div id="coach-start" hidden>
+          <h2>Step 2: pick a fixed rise time</h2>
+          <p class="muted">You get up at this time every day, weekends included, however you slept.</p>
+          <div class="plan-row">
+            <label class="field"><span>Rise time</span><input type="time" id="coach-wake" value="06:30"></label>
+            <label class="check"><input type="checkbox" id="coach-older"> <span>I’m 65 or older (gentler thresholds)</span></label>
+          </div>
+          <button type="button" class="btn" id="coach-begin">Start my sleep window</button>
+        </div>
+      </div>
+
+      <div id="coach-active" hidden>
+        <div class="panel window-panel">
+          <p class="label">Your sleep window</p>
+          <p class="figure big"><span id="cw-bed">--:--</span> <span class="to">to</span> <span id="cw-wake">--:--</span></p>
+          <p class="muted" id="cw-tib"></p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Weekly check-in</h2><span class="muted" id="ci-when"></span></div>
+          <div id="checkin"></div>
+        </div>
+
+        <div class="panel">
+          <h2>History</h2>
+          <ol class="history" id="coach-history"></ol>
+          <div class="actions">
+            <button type="button" class="btn-secondary" id="coach-stop">End the programme</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>The rules that go with it</h2>
+        <ol class="rules">
+          <li><strong>Go to bed only when sleepy</strong>, and not before the window opens.</li>
+          <li><strong>Use the bed for sleep and sex only.</strong> No phone, TV or work in bed.</li>
+          <li><strong>If you can’t sleep after about 20 minutes, get up.</strong> Go somewhere dim and do something calm; come back when sleepy. Don’t watch the clock.</li>
+          <li><strong>Get up at the same time every day</strong>, however the night went.</li>
+          <li><strong>Avoid naps</strong> while the window is short.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===================== Wind down ===================== -->
+    <section id="wind-down" class="view" aria-labelledby="wind-h">
+      <div class="view-head">
+        <h1 id="wind-h">Wind down</h1>
+        <p class="lead muted">Slow breathing and steady sound to help you settle.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel breathe">
+          <h2>Breathe</h2>
+          <div class="seg" role="radiogroup" aria-label="Breathing pattern" id="breath-patterns">
+            <button type="button" role="radio" aria-checked="true" data-pattern="slow">Slow 5.5</button>
+            <button type="button" role="radio" aria-checked="false" data-pattern="box">Box 4-4-4-4</button>
+            <button type="button" role="radio" aria-checked="false" data-pattern="478">4-7-8</button>
+          </div>
+          <div class="pacer" aria-hidden="true">
+            <div class="pacer-ring"></div>
+            <div class="pacer-dot" id="pacer-dot"></div>
+          </div>
+          <p class="phase" id="breath-phase" aria-live="polite">Ready</p>
+          <p class="muted center" id="breath-desc"></p>
+          <div class="actions center">
+            <label class="field narrow inline"><span>Minutes</span>
+              <select id="breath-mins"><option>2</option><option selected>5</option><option>10</option></select>
+            </label>
+            <button type="button" class="btn" id="breath-toggle">Start</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Sound</h2>
+          <div class="seg" role="radiogroup" aria-label="Noise colour" id="noise-colors">
+            <button type="button" role="radio" aria-checked="false" data-noise="white">White</button>
+            <button type="button" role="radio" aria-checked="true" data-noise="pink">Pink</button>
+            <button type="button" role="radio" aria-checked="false" data-noise="brown">Brown</button>
+          </div>
+          <p class="muted" id="noise-desc"></p>
+          <label class="field"><span>Volume</span><input type="range" id="noise-volume" min="0" max="100" value="35"></label>
+          <label class="field"><span>Fade out after</span>
+            <select id="noise-timer"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="60">1 hour</option><option value="0">Keep playing</option></select>
+          </label>
+          <div class="actions">
+            <button type="button" class="btn" id="noise-toggle">Play</button>
+            <span class="muted" id="noise-left" aria-live="polite"></span>
+          </div>
+          <p class="note muted">Keep it quiet: well under conversation level. Evidence that noise improves sleep is mixed; it helps most by masking disturbing sounds.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Tonight’s routine</h2><span class="muted" id="routine-count"></span></div>
+        <ul class="routine" id="routine"></ul>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button type="button" class="toast-btn" id="toast-action" hidden>Undo</button>
+  </div>
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+
+  <footer class="foot">
+    <p class="muted">Overnight keeps everything on this device. It is not a medical device. If poor sleep lasts more than three months or affects your days, talk to a doctor.</p>
+  </footer>
+
+  <script src="js/sleep.js"></script>
+  <script src="js/health.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
