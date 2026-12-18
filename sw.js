@@ -1,9 +1,9 @@
 /* Overnight service worker: cache the app shell so it works offline. */
-const CACHE = 'overnight-v2';
+const CACHE = 'overnight-v3';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
-  'css/app.css', 'css/tokens.css', 'css/base.css',
-  'js/sleep.js', 'js/health.js', 'js/charts.js', 'js/sound.js', 'js/app.js',
+  'css/app.css?v=3', 'css/tokens.css', 'css/base.css',
+  'js/config.js?v=3', 'js/sleep.js?v=3', 'js/health.js?v=3', 'js/charts.js?v=3', 'js/sound.js?v=3', 'js/cloud.js?v=3', 'js/app.js?v=3',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
@@ -38,12 +38,12 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req).then((res) => {
+    fetch(req, { cache: 'no-cache' }).then((res) => {
       if (res.ok) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy));
       }
       return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html')))
+    }).catch(() => caches.match(req).then((hit) => hit || caches.match(req, { ignoreSearch: true })).then((hit) => hit || caches.match('index.html')))
   );
 });

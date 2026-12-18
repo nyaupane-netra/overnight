@@ -17,6 +17,8 @@
     routine: { date: '', done: [] },
     range: 14,
     watch: { last: null },
+    deleted: {},
+    stamps: {},
   });
 
   let state = load();
@@ -34,18 +36,53 @@
         routine: Object.assign(base.routine, raw.routine || {}),
         range: [7, 14, 30].indexOf(raw.range) !== -1 ? raw.range : 14,
         watch: Object.assign(base.watch, raw.watch || {}),
+        deleted: raw.deleted && typeof raw.deleted === 'object' ? raw.deleted : {},
+        stamps: raw.stamps && typeof raw.stamps === 'object' ? raw.stamps : {},
       };
     } catch (e) {
       return base;
     }
   }
 
-  function save() {
+  /*
+   * Every save compares the state with the last saved copy and stamps what
+   * changed: a night gets updatedAt, a removed night gets a tombstone in
+   * deleted, and a changed section gets stamps[section]. Sync uses these to
+   * merge devices, so no other code has to remember to mark changes.
+   */
+  const SYNCED = ['settings', 'coach', 'plan'];
+  let baseline = null;
+
+  const entryKey = (e) => { const c = Object.assign({}, e); delete c.updatedAt; return JSON.stringify(c); };
+
+  function takeBaseline() {
+    baseline = { entries: new Map(state.entries.map((e) => [e.date, entryKey(e)])), sections: {} };
+    SYNCED.forEach((k) => { baseline.sections[k] = JSON.stringify(state[k]); });
+  }
+
+  function stampChanges() {
+    const now = Date.now();
+    if (!state.deleted) state.deleted = {};
+    if (!state.stamps) state.stamps = {};
+    const seen = new Set();
+    for (const e of state.entries) {
+      seen.add(e.date);
+      if (baseline.entries.get(e.date) !== entryKey(e)) e.updatedAt = now;
+    }
+    for (const date of baseline.entries.keys()) if (!seen.has(date)) state.deleted[date] = now;
+    SYNCED.forEach((k) => { if (JSON.stringify(state[k]) !== baseline.sections[k]) state.stamps[k] = now; });
+  }
+
+  function save(opts) {
+    const fromCloud = opts && opts.fromCloud;
+    if (!fromCloud) stampChanges();
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
     } catch (e) {
       toast('Could not save. This browser is blocking or out of storage.');
     }
+    takeBaseline();
+    if (!fromCloud && !(opts && opts.noPush)) schedulePush();
   }
 
   const nights = () => S.analyzeAll(state.entries);
@@ -83,7 +120,7 @@
 
   /* ================= routing ================= */
 
-  const VIEWS = ['tonight', 'diary', 'insights', 'coach', 'wind-down'];
+  const VIEWS = ['tonight', 'diary', 'insights', 'coach', 'wind-down', 'account'];
   let current = null;
 
   function route() {
@@ -92,7 +129,7 @@
     if (view === current) return;
     current = view;
     VIEWS.forEach((v) => $('#' + v).classList.toggle('active', v === view));
-    $$('.tabs a').forEach((a) => {
+    $$('.tabs a, .account-link').forEach((a) => {
       if (a.dataset.tab === view) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
@@ -107,6 +144,7 @@
     else if (view === 'insights') renderInsights();
     else if (view === 'coach') renderCoach();
     else if (view === 'wind-down') renderWindDown();
+    else if (view === 'account') renderAccount();
   }
 
   function renderCurrent() { render(current); }
@@ -469,7 +507,9 @@
     });
     $('#clear-all').addEventListener('click', () => {
       const before = JSON.stringify(state);
+      const tombstones = state.deleted;
       state = DEFAULTS();
+      state.deleted = tombstones;
       save();
       resetForm();
       renderCurrent();
@@ -924,6 +964,193 @@
     });
   }
 
+  /* ================= account and sync ================= */
+
+  const cfg = window.OVERNIGHT_CONFIG || {};
+  const cloud = window.Cloud.createClient({ url: cfg.supabaseUrl, key: cfg.supabaseKey, storage: localStorage });
+  let authMode = 'signin';
+  let resetMode = false;
+  let syncing = null;
+  let syncAgain = false;
+  let lastSync = 0;
+  let syncError = '';
+  let pushTimer = null;
+
+  function schedulePush() {
+    if (!cloud.signedIn) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => sync(), 1500);
+  }
+
+  /** Pull the cloud copy, merge it, take any Apple Watch nights from the inbox, push the result. */
+  async function sync() {
+    if (!cloud.signedIn) return;
+    if (syncing) { syncAgain = true; return syncing; }
+    syncing = (async () => {
+      try {
+        const remote = await cloud.pull();
+        state = window.Cloud.mergeStates(state, remote);
+        save({ fromCloud: true });
+        const rows = await cloud.inbox();
+        let fromWatch = 0;
+        if (rows.length) {
+          const nightsIn = window.Health.buildNights(window.Health.samplesFromText(rows.map((r) => r.body).join('\n')));
+          const r = window.Health.mergeEntries(state.entries, nightsIn);
+          state.entries = r.entries;
+          state.watch.last = new Date().toISOString();
+          fromWatch = r.added + r.updated;
+          save({ noPush: true });
+        }
+        await cloud.push(window.Cloud.cloudCopy(state));
+        if (rows.length) await cloud.clearInbox(rows.map((r) => r.id));
+        lastSync = Date.now();
+        syncError = '';
+        if (fromWatch) toast('Added ' + fromWatch + (fromWatch === 1 ? ' night' : ' nights') + ' from your Apple Watch.');
+      } catch (e) {
+        syncError = e && e.message ? e.message : 'Sync failed.';
+        if (!cloud.signedIn) toast(syncError);
+      } finally {
+        syncing = null;
+        renderAccountLink();
+        if (current) renderCurrent();
+        if (syncAgain) { syncAgain = false; sync(); }
+      }
+    })();
+    return syncing;
+  }
+
+  function renderAccountLink() {
+    const link = $('#account-link');
+    link.textContent = cloud.signedIn && cloud.user ? cloud.user.email : 'Sign in';
+  }
+
+  function renderAccount() {
+    renderAccountLink();
+    $('#acct-off').hidden = cloud.configured;
+    $('#acct-out').hidden = !cloud.configured || cloud.signedIn;
+    $('#acct-in').hidden = !cloud.configured || !cloud.signedIn || resetMode;
+    $('#acct-reset').hidden = !(cloud.configured && cloud.signedIn && resetMode);
+    if (!cloud.configured) return;
+    if (!cloud.signedIn) {
+      $$('[data-auth]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.auth === authMode)));
+      const f = $('#auth-form');
+      f.password.setAttribute('autocomplete', authMode === 'signup' ? 'new-password' : 'current-password');
+      $('#auth-submit').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
+      $('#auth-hint').hidden = authMode !== 'signup';
+      $('#auth-forgot').hidden = authMode === 'signup';
+      return;
+    }
+    $('#acct-email').textContent = cloud.user ? cloud.user.email : '';
+    $('#acct-sync').textContent = syncing ? 'syncing…' : lastSync ? 'synced ' + new Date(lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    $('#acct-error').textContent = syncError;
+    $('#feed-url').value = cloud.ingestUrl;
+    $('#feed-key').value = cloud.key;
+    if (!$('#feed-code').value) loadSyncCode();
+  }
+
+  async function loadSyncCode(fresh) {
+    try {
+      let code = fresh ? null : await cloud.syncCode();
+      if (!code) code = await cloud.rotateSyncCode();
+      $('#feed-code').value = code || '';
+    } catch (e) {
+      $('#acct-error').textContent = 'Could not load your sync code. ' + (e.message || '');
+    }
+  }
+
+  function authMessage(err, ok) {
+    $('#auth-error').textContent = err || '';
+    $('#auth-ok').textContent = ok || '';
+  }
+
+  function bindAccount() {
+    $$('[data-auth]').forEach((b) => b.addEventListener('click', () => {
+      authMode = b.dataset.auth;
+      authMessage();
+      renderAccount();
+    }));
+    $('#auth-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const f = ev.target;
+      const email = f.email.value.trim();
+      const password = f.password.value;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { authMessage('Enter a valid email address.'); f.email.focus(); return; }
+      if (password.length < 8) { authMessage('Use at least 8 characters for the password.'); f.password.focus(); return; }
+      const btn = $('#auth-submit');
+      btn.disabled = true;
+      authMessage();
+      try {
+        if (authMode === 'signup') {
+          const r = await cloud.signUp(email, password);
+          if (r.confirm) { authMessage('', 'Almost done: open the link we sent to ' + email + ' to confirm your account, then sign in.'); authMode = 'signin'; renderAccount(); return; }
+        } else {
+          await cloud.signIn(email, password);
+        }
+        f.reset();
+        renderAccount();
+        await sync();
+        toast('Signed in. Your diary now syncs across devices.');
+      } catch (e) {
+        authMessage(e.message || 'Something went wrong.');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    $('#auth-forgot').addEventListener('click', async () => {
+      const email = $('#auth-form').email.value.trim();
+      if (!email) { authMessage('Type your email above first, then tap Forgot password.'); $('#auth-form').email.focus(); return; }
+      try {
+        await cloud.resetPassword(email);
+        authMessage('', 'If there is an account for ' + email + ', a reset link is on its way.');
+      } catch (e) { authMessage(e.message); }
+    });
+    $('#reset-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const pw = ev.target.password.value;
+      if (pw.length < 8) { $('#reset-error').textContent = 'Use at least 8 characters.'; return; }
+      try {
+        await cloud.updatePassword(pw);
+        resetMode = false;
+        ev.target.reset();
+        renderAccount();
+        toast('Password changed.');
+      } catch (e) { $('#reset-error').textContent = e.message; }
+    });
+    $('#acct-sync-now').addEventListener('click', async () => { renderAccount(); await sync(); });
+    $('#acct-signout').addEventListener('click', async () => {
+      await cloud.signOut();
+      $('#feed-code').value = '';
+      lastSync = 0;
+      renderAccount();
+      toast('Signed out. Your nights stay on this device.');
+    });
+    $('#feed-copy').addEventListener('click', async () => {
+      const v = $('#feed-code').value;
+      try { await navigator.clipboard.writeText(v); toast('Sync code copied.'); }
+      catch (e) { $('#feed-code').select(); toast('Select the code and copy it.'); }
+    });
+    $('#feed-new').addEventListener('click', async () => {
+      if (!window.confirm('Make a new sync code? The Shortcut will stop working until you paste the new code into it.')) return;
+      await loadSyncCode(true);
+      toast('New sync code made. Update it in your Shortcut.');
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastSync > 60000) sync();
+    });
+    window.addEventListener('online', () => sync());
+  }
+
+  /** Back from an email link (confirm sign-up or reset password): take the session from the URL. */
+  async function takeAuthRedirect() {
+    const r = await cloud.takeRedirect(location.hash);
+    if (!r) return false;
+    history.replaceState(null, '', location.pathname + location.search + '#account');
+    if (r.error) toast('That link did not work: ' + r.error);
+    else if (r.type === 'recovery') resetMode = true;
+    else toast('Email confirmed. You are signed in.');
+    return true;
+  }
+
   /* ================= boot ================= */
 
   // Views are hidden only once the app is running, so a failed script leaves every view readable.
@@ -934,10 +1161,18 @@
   bindInsights();
   bindCoach();
   bindWindDown();
+  bindAccount();
   window.addEventListener('hashchange', route);
   // Another tab changed the data: reload it.
-  window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); renderCurrent(); } });
-  route();
+  window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); takeBaseline(); renderCurrent(); } });
+  takeBaseline();
+  renderAccountLink();
+  if (/access_token=|error_description=/.test(location.hash)) {
+    takeAuthRedirect().then(() => { route(); sync(); });
+  } else {
+    route();
+    sync();
+  }
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

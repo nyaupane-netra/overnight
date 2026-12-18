@@ -97,7 +97,7 @@ details > summary:focus-visible { outline: 2px solid var(--color-focus); outline
 .field > span, legend { font-size: var(--text-sm); color: var(--color-muted); font-weight: 500; }
 .field.narrow { max-width: 12rem; }
 .field.inline { display: flex; align-items: center; gap: var(--space-xs); }
-input[type="time"], input[type="date"], input[type="number"], input[type="text"], select {
+input[type="time"], input[type="date"], input[type="number"], input[type="text"], input[type="email"], input[type="password"], select {
   width: 100%; min-height: 44px; padding: 0 var(--space-sm); background: var(--color-paper); color: var(--color-ink);
   border: 1px solid var(--color-muted); border-radius: var(--radius-card); font-variant-numeric: tabular-nums;
   transition: border-color var(--dur-micro) var(--ease-out);
@@ -282,3 +282,24 @@ textarea:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 
 .stage-row .meter { margin: 0; }
 .stage-row .v { text-align: right; color: var(--color-ink); }
 .stage-list { display: grid; gap: var(--space-sm); }
+
+/* account */
+.bar-inner { gap: var(--space-md); }
+.wordmark { margin-right: auto; }
+.account-link { order: 3; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-sm); color: var(--color-ink-2); font-size: var(--text-sm); font-weight: 500; text-decoration: none; border: 1px solid var(--color-rule-2); max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out); }
+.account-link:hover { color: var(--color-ink); border-color: var(--color-muted); }
+.account-link[aria-current="page"] { color: var(--color-ink); border-color: var(--color-ink-2); }
+.account-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.auth { max-width: 28rem; }
+.auth-form { display: grid; gap: var(--space-md); }
+.ok { color: var(--color-success); }
+.ok:empty { display: none; }
+.code-row { display: flex; align-items: end; gap: var(--space-sm); flex-wrap: wrap; }
+.code-row .field { flex: 1 1 16rem; }
+#feed-code, #feed-url, #feed-key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-sm); }
+#acct-in { display: grid; gap: var(--space-lg); }
+#acct-in[hidden] { display: none; }
+@media (max-width: 48rem) {
+  .bar-inner { justify-content: space-between; }
+  .account-link { max-width: 9rem; }
+}

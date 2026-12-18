@@ -46,6 +46,35 @@ A web page can't read HealthKit directly. Overnight gets your Watch's sleep thro
 
 Wearables tend to underestimate how long you take to fall asleep. CBT-I relies on your own diary, so adjust the minutes from memory if they look wrong.
 
+## Accounts and automatic Apple Watch sync
+
+Accounts are optional. Without them, everything stays on one device. With them:
+- your diary, settings and coach plan sync across devices
+- your iPhone can send each night's Watch sleep straight to your account, with no copying and pasting
+
+Accounts run on a free [Supabase](https://supabase.com) project, which you create and own.
+
+**Switch them on (one time, about 5 minutes):**
+1. On supabase.com, sign up for the free plan and create a project. Save the database password it asks for.
+2. In **SQL Editor**, open a new query, paste all of [supabase/schema.sql](supabase/schema.sql), and click **Run**. This creates:
+   - the tables, which row-level security limits so each person can reach only their own data
+   - the sync-code function
+   - the endpoint the Shortcut calls
+3. In **Authentication → URL Configuration**, set **Site URL** to `https://nyaupane-netra.github.io/overnight/`. Add the same address under **Redirect URLs**, so the confirmation and password-reset emails link back to the app.
+4. In **Project Settings → API**, copy the **Project URL** and the **anon** (or **publishable**) key into [js/config.js](js/config.js). That key is meant to be public. **Never** use the `service_role` or secret key.
+
+**How sync works:**
+- Every change is stamped. Each night keeps the copy that changed most recently, and a deleted night stays deleted on every device.
+- Settings, the coach plan and the Tonight planner each follow their own latest change.
+- The evening checklist and the chart range stay per device.
+- Sync runs at sign-in, when the app is opened or comes back into view, and a moment after each change.
+
+**The automatic Watch feed:**
+- Account shows your private **sync code**, the endpoint address and the `apikey` header.
+- The Shortcut sends the night's sleep lines to `ingest_sleep` with the code. Overnight imports them on its next sync and empties the inbox.
+- iOS only lets Shortcuts read Health data while the phone is in use, so a "When I wake up" automation runs the first time you pick up the phone.
+- Making a new code stops the old one working.
+
 ## The science, and where each formula comes from
 
 - **Sleep efficiency** = total sleep time ÷ time in bed × 100. Total sleep = (final waking − lights out) − minutes to fall asleep − minutes awake in the night. This follows the Consensus Sleep Diary (Carney et al., *Sleep* 2012).
@@ -77,6 +106,8 @@ css/tokens.css        design tokens (Midnight theme)
 css/base.css          base rules
 css/app.css           the app's styles
 js/sleep.js           all calculations, pure functions (runs in the browser and in Node)
+js/config.js          Supabase project URL and public key (empty means this device only)
+js/cloud.js           accounts and sync over Supabase's REST APIs, and the merge rules
 js/health.js          Apple Health import: zip and XML streaming, Shortcut text, samples to nights
 js/charts.js          SVG charts drawn at the container's real width, with tooltips
 js/sound.js           Web Audio noise generator
@@ -85,6 +116,8 @@ sw.js                 service worker (network first, cache fallback)
 manifest.webmanifest  install metadata
 tests/sleep.test.js   tests for every calculation
 tests/health.test.js  tests for the Health import
+tests/cloud.test.js   tests for the merge rules and the account client
+supabase/schema.sql   database setup: tables, row-level security, sync code and Shortcut endpoint
 tests/make-fixture.js builds tests/fixtures/export.zip, a fake 14-night Health export for trying the import
 ```
 

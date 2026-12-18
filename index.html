@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@100..125,300..700&display=swap">
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/app.css?v=3">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -20,6 +20,7 @@
   <header class="bar">
     <div class="bar-inner">
       <a class="wordmark" href="#tonight">Overnight</a>
+      <a class="account-link" href="#account" data-tab="account" id="account-link">Sign in</a>
       <nav class="tabs" aria-label="Sections">
         <a href="#tonight" data-tab="tonight">Tonight</a>
         <a href="#diary" data-tab="diary">Diary</a>
@@ -81,6 +82,7 @@
           <span class="muted" id="watch-last"></span>
         </div>
         <p class="muted">Bring in the sleep your Apple Watch records in the Health app. Imported nights fill the times and sleep stages; add how well you slept yourself.</p>
+        <p class="muted">To have your iPhone send it every morning on its own, sign in and open <a href="#account">Account</a>.</p>
         <div class="actions wrap">
           <label class="btn-secondary file-btn">Import Health export<input type="file" id="health-file" accept=".zip,.xml,application/zip,text/xml,application/xml"></label>
           <button type="button" class="btn-secondary" id="watch-paste">Paste from Shortcut</button>
@@ -367,6 +369,86 @@
         <ul class="routine" id="routine"></ul>
       </div>
     </section>
+    <!-- ===================== Account ===================== -->
+    <section id="account" class="view" aria-labelledby="account-h">
+      <div class="view-head">
+        <h1 id="account-h">Account</h1>
+        <p class="lead muted">An account keeps your diary in sync across your devices and lets your iPhone send Apple Watch sleep here on its own.</p>
+      </div>
+
+      <div class="panel" id="acct-off" hidden>
+        <h2>Accounts aren’t switched on yet</h2>
+        <p>Overnight works fully on this device without an account. To switch accounts on, the owner of this copy connects a free Supabase project; the steps are in the README.</p>
+      </div>
+
+      <div class="panel auth" id="acct-out" hidden>
+        <div class="seg" role="radiogroup" aria-label="Account">
+          <button type="button" role="radio" aria-checked="true" data-auth="signin">Sign in</button>
+          <button type="button" role="radio" aria-checked="false" data-auth="signup">Create account</button>
+        </div>
+        <form id="auth-form" class="auth-form" novalidate>
+          <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" inputmode="email" required></label>
+          <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" minlength="8" required></label>
+          <p class="muted hint" id="auth-hint" hidden>At least 8 characters. Your nights already on this device move into the new account.</p>
+          <p class="error" id="auth-error" role="alert"></p>
+          <p class="ok" id="auth-ok" role="status"></p>
+          <div class="actions">
+            <button type="submit" class="btn" id="auth-submit">Sign in</button>
+            <button type="button" class="link-btn" id="auth-forgot">Forgot password?</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel" id="acct-reset" hidden>
+        <h2>Choose a new password</h2>
+        <form id="reset-form" class="auth-form" novalidate>
+          <label class="field"><span>New password</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+          <p class="error" id="reset-error" role="alert"></p>
+          <div class="actions"><button type="submit" class="btn">Save password</button></div>
+        </form>
+      </div>
+
+      <div id="acct-in" hidden>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Signed in</h2>
+            <span class="muted" id="acct-sync"></span>
+          </div>
+          <p id="acct-email"></p>
+          <p class="error" id="acct-error" role="alert"></p>
+          <div class="actions">
+            <button type="button" class="btn-secondary" id="acct-sync-now">Sync now</button>
+            <button type="button" class="btn-secondary" id="acct-signout">Sign out</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Automatic Apple Watch feed</h2><span class="muted" id="feed-waiting"></span></div>
+          <p class="muted">An iPhone Shortcut reads last night’s sleep from Health and sends it to your account each morning. It shows up here, and in the diary, the next time Overnight opens.</p>
+          <div class="code-row">
+            <label class="field"><span>Your sync code</span><input type="text" id="feed-code" readonly value="" aria-describedby="feed-code-note"></label>
+            <button type="button" class="btn-secondary" id="feed-copy">Copy</button>
+            <button type="button" class="btn-secondary" id="feed-new">New code</button>
+          </div>
+          <p class="muted note" id="feed-code-note">Treat it like a password: anyone with it can add sleep to your diary. Making a new code stops the old one.</p>
+          <details class="howto">
+            <summary><h3>Set up the Shortcut</h3></summary>
+            <div class="howto-body">
+              <ol class="steps">
+                <li>In Shortcuts, make a new shortcut. Add <strong>Find Health Samples</strong> where Type is Sleep and Start Date is in the last 2 days.</li>
+                <li>Add <strong>Repeat with Each</strong>. Inside it add a <strong>Text</strong> action: Start Date | End Date | Value | Source, with both dates set to ISO 8601 including time.</li>
+                <li>After the repeat, add <strong>Combine Text</strong> with New Lines.</li>
+                <li>Add <strong>Get Contents of URL</strong> with the address below. Method POST, Request Body JSON, with two fields: <code>p_token</code> set to your sync code and <code>p_body</code> set to the Combined Text. Add a header <code>apikey</code> with the key below.</li>
+                <li>In Automation, add a Personal Automation such as <strong>When I wake up</strong> or a time of day, choose this shortcut and set it to <strong>Run Immediately</strong>.</li>
+              </ol>
+              <label class="field"><span>Address</span><input type="text" id="feed-url" readonly></label>
+              <label class="field"><span>apikey header</span><input type="text" id="feed-key" readonly></label>
+              <p class="muted">iOS lets Shortcuts read Health data only while the phone is in use, so it runs the first time you pick up your phone after the trigger.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden>
@@ -379,10 +461,12 @@
     <p class="muted">Overnight keeps everything on this device. It is not a medical device. If poor sleep lasts more than three months or affects your days, talk to a doctor.</p>
   </footer>
 
-  <script src="js/sleep.js"></script>
-  <script src="js/health.js"></script>
-  <script src="js/charts.js"></script>
-  <script src="js/sound.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/config.js?v=3"></script>
+  <script src="js/sleep.js?v=3"></script>
+  <script src="js/health.js?v=3"></script>
+  <script src="js/charts.js?v=3"></script>
+  <script src="js/sound.js?v=3"></script>
+  <script src="js/cloud.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
 </body>
 </html>
