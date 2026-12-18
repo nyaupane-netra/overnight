@@ -4,6 +4,8 @@ A private, offline sleep coach that runs in the browser. It has no account, no s
 
 ## Open it
 
+**Live:** https://nyaupane-netra.github.io/overnight/. On iPhone, open it in Safari, tap Share, then **Add to Home Screen**.
+
 Either:
 
 - **Double-click `index.html`.** Everything works except offline install.
