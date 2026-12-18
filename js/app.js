@@ -1932,6 +1932,26 @@
     sync();
   }
 
+  /*
+   * A page left open (or added to the Home Screen) keeps running the version it
+   * loaded. Now and then, ask the server which version is current and offer a
+   * reload when it is newer than the one running.
+   */
+  const running = (() => { const m = /[?&]v=(\d+)/.exec(($('script[src*="app.js"]') || {}).src || ''); return m ? Number(m[1]) : 0; })();
+  let lastCheck = 0;
+  async function checkForUpdate() {
+    if (!running || !navigator.onLine || !/^https?:$/.test(location.protocol) || Date.now() - lastCheck < 5 * 60000) return;
+    lastCheck = Date.now();
+    try {
+      const html = await (await fetch('index.html', { cache: 'no-store' })).text();
+      const m = /app\.js\?v=(\d+)/.exec(html);
+      if (m && Number(m[1]) > running) $('#update').hidden = false;
+    } catch (e) { /* offline or blocked: try again later */ }
+  }
+  $('#update-reload').addEventListener('click', () => location.reload());
+  setTimeout(checkForUpdate, 4000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
+
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }

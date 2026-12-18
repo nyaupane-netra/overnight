@@ -505,3 +505,4 @@ h3.sub { font-size: var(--text-md); font-weight: 500; }
 /* ---------- polish ---------- */
 #coach-baseline .metric { border-bottom: 0; }
 .alt .link-btn { padding-inline: 0; }
+.offline .link-btn { color: var(--color-ink); padding-inline: var(--space-2xs); }
